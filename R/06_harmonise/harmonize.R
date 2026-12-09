@@ -39,7 +39,8 @@ suppressPackageStartupMessages({
   library(ellmer); library(readr); library(dplyr); library(jsonlite)
 })
 
-MODEL <- Sys.getenv("HARMONIZE_MODEL", "gpt-5-mini")
+MODEL <- Sys.getenv("HARMONIZE_MODEL", "gpt-6.1-terra")
+REASONING_EFFORT <- Sys.getenv("REASONING_EFFORT", "medium")   # set in every call (9 Dec 2026): gpt-5-mini and gpt-5 were retired on 11 Dec 2026, and newer models do not all default to medium
 PROMPT_VERSION <- "s2-v1.12"   # v1.12 (25 Nov 2026, Lolita: "I want quote only"): rationale and GESI_project are the document's words, and every source quote is printed in the document (00_shared/quote_gate.R). v1.11 (24 Nov 2026, study of places; built on v1.9, the version of run 18; v1.10 was the run 19 version, not adopted): the scale reads the intervention places through the place rules of 00_shared/place_rules.R (a plan or proposal about places works at country level; level words, phrases and organisations are not places; the country in another form or in words is the country). v1.9 (20 Nov 2026, review of run 18): rationale judged passage by passage (achievements, lessons, findings, aims, approach and repeats removed); a disbursed amount in another currency than the budget is not entered; a date alone is an approval date when its heading says so; an ongoing project gets no closing year from another document. v1.8 (20 Nov 2026, after test run 17): the scale follows the places of the interventions (code decides multinational, all sub-national and all national; a mix is read with the interventions in view); explicit framing decided in code from the objective, the reading chooses among the other options; the approval year only from an approval date. v1.7 (20 Nov 2026, after test run 16): "Investment Project Financing" alone is not an instrument and is not mapped to investment. v1.6 (19 Nov 2026, after test run 15): project_scale judged on where most interventions take place (national work on institutions and planning is national; selected regions, islands, watersheds or sites are sub-national). v1.5 (19 Nov 2026, decision of Lolita): project_scale read from the text against the readme definitions for every project, given the countries where it implemented interventions; no automatic multinational. v1.4 (19 Nov 2026): beneficiaries (other only when no group is named, plain farmers are producers, an item naming several groups gives each); a GESI group must be named in its own item; the portion sums the shares of one mechanism. v1.3 (19 Nov 2026): a GESI approach needs an explicit cue in its own wording or quote (rule of Lolita), results for a social group set the two data options, the funding mechanism cell lists every mechanism of the portion. v1.2 (18 Nov 2026, after test run 8): the actor registry call is retried, an international body is matched by its acronym in brackets, the lead is not removed from the implementor cell by code (measured: wrong for 3 of 8 pilot projects); the prompt says when it belongs there. v1.1 (17 Nov 2026, after the pilot v2 test run): budget basis read from financing-plan labels; the lead of a World Bank or AfDB form set by the document family; proposed actor codes written into the cells; a closing date later than the document makes the project ongoing. v1.0 (16 Nov 2026): the 11 November template (54 columns, one row per project, paired source columns, 'not reported' / 'unclear', multi-value coded fields, ISO3 actor-code proposals, start year from the screening)
 DRY <- nzchar(Sys.getenv("HARMONIZE_DRY"))
 if (!nzchar(Sys.getenv("OPENAI_API_KEY")))
@@ -107,7 +108,7 @@ llm_map <- function(field, texts, options, definitions = "", na_rule = "") {
     for (ch in split(idx, ceiling(seq_along(idx) / 60))) out[ch] <- llm_map(field, texts[ch], options, definitions, na_rule)
     return(out)
   }
-  chat <- chat_openai(model = MODEL, system_prompt = paste(
+  chat <- chat_openai(model = MODEL, api_args = list(reasoning_effort = REASONING_EFFORT), system_prompt = paste(
     "You harmonise verbatim extracts from project evaluations into a fixed",
     "controlled vocabulary. You see only the extract, never the document.",
     "Choose the single best option.",
@@ -252,7 +253,7 @@ resolve_actors <- function(all_names, context = NULL) {
              " -> candidates: ", if (length(cand)) paste0(areg$code[cand], "=", areg$name[cand],
                ifelse(nzchar(areg$acro[cand]), paste0(" [", areg$acro[cand], "]"), ""), collapse = "; ") else "(none)")
     }, character(1))
-    chat <- chat_openai(model = MODEL, system_prompt = paste(
+    chat <- chat_openai(model = MODEL, api_args = list(reasoning_effort = REASONING_EFFORT), system_prompt = paste(
       "You match organisation names from evaluation documents to a registry.",
       "Pick the candidate code ONLY if it is CLEARLY the same organisation",
       "(renames/acronyms count). An acronym matches only the candidate's actual",

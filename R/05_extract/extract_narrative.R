@@ -27,7 +27,7 @@
 #   EXTRACT_OUT_DIR=<run folder> Rscript R/05_extract/extract_narrative.R <manifest.csv>
 #   EXTRACT_REPLAY=<dir>       no model call: read the saved s1nar2_*.json answers
 #   NARRATIVE_DRY=1            no model call: list the blocks and passages only
-#   EXTRACT_MODEL=...          model (default gpt-5-mini)
+#   EXTRACT_MODEL=...          model (default gpt-6.1-terra; REASONING_EFFORT, default medium)
 #   NARRATIVE_NUMBER_FROM=n    number the rows of this pass from n (for a test
 #                              that reuses a saved intervention pass)
 # Run after extract_verbatim.R and before extract_interventions.R.
@@ -35,7 +35,8 @@
 
 suppressPackageStartupMessages({ library(ellmer); library(pdftools); library(jsonlite); library(readr) })
 
-MODEL <- Sys.getenv("EXTRACT_MODEL", "gpt-5-mini")
+MODEL <- Sys.getenv("EXTRACT_MODEL", "gpt-6.1-terra")
+REASONING_EFFORT <- Sys.getenv("REASONING_EFFORT", "medium")   # set in every call (9 Dec 2026): gpt-5-mini and gpt-5 were retired on 11 Dec 2026, and newer models do not all default to medium
 PROMPT_VERSION <- "nar-v3.2"   # v3.2 (20 Nov 2026): the implementation rate of the work plan or monitoring plan is not a result. v3.1 (20 Nov 2026, after test run 16): a figure of another indicator on the same subject is a new result, not a second value; applications to a call are not results. v3.0 (20 Nov 2026): the prompts are rewritten and moved to 00_shared/prompts_extraction.R, following the OpenAI GPT-5 and Anthropic prompting guidance: one system prompt with the rules of evidence, the document first and the task last, XML tags around the document and around what the code hands over, plain sentences without capitals, every rule stated once, an empty field always allowed. Contradictions removed (results without a number are no longer asked for; two values for one result are two entries, not a note; value_type marks a figure that turns out not to be an achieved value, and the code removes it).Same fields as before. v2.4 (20 Nov 2026): a figure achieved by another funder's or programme's operation is not this project's result. v2.3 (19 Nov 2026): a one-sentence statement per figure, and units that name what is counted. v2.2 (18 Nov 2026, after test run 8): people first; the lines of an annex list under a total are not results. v2.1 (18 Nov 2026): a figure for one site or one item, with no printed total, is a result of its own (rule set by Lolita); a run on some documents keeps the rows this pass wrote for the others. v2.0 (18 Nov 2026): read in order with a running list of results; blocks, not sentences; summary pages last; links by row number. v1.2: passages read separately, candidates judged one by one.
 REPLAY <- Sys.getenv("EXTRACT_REPLAY", "")
 DRY <- nzchar(Sys.getenv("NARRATIVE_DRY", ""))
@@ -187,7 +188,7 @@ for (i in seq_len(nrow(mf))) {
       blocks = paste(sprintf("%s | p.%s | %s", cc$id, cc$page, cc$text), collapse = "\n"), n_blocks = nrow(cc),
       focus = mf$focus[i], family_note = fam_note)
     t0 <- Sys.time()
-    r <- llm_try(function() chat_openai(model = MODEL, system_prompt = sys)$chat_structured(prompt, type = ANSWER, convert = FALSE), label = paste("  passage", k))
+    r <- llm_try(function() chat_openai(model = MODEL, api_args = list(reasoning_effort = REASONING_EFFORT), system_prompt = sys)$chat_structured(prompt, type = ANSWER, convert = FALSE), label = paste("  passage", k))
     if (inherits(r, "error")) { cat("    passage", k, "failed:", substr(conditionMessage(r), 1, 90), "\n"); r <- NULL }
     if (!is.null(r)) write_json(r, raw_file(k, again), auto_unbox = TRUE, pretty = TRUE, null = "null")
     cat(sprintf("    passage %d%s (pages %d to %d, %d blocks): %ss\n", k, if (again) " again" else "", min(pp), max(pp), nrow(cc), round(as.numeric(difftime(Sys.time(), t0, units = "secs")))))

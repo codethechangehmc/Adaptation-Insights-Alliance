@@ -20,7 +20,7 @@
 #   Rscript R/05_extract/extract_interventions.R manifest.csv   # project_code,pdf,focus
 #   Rscript R/05_extract/extract_interventions.R doc.pdf
 #   EXTRACT_MODE=probe    -> locations group only (plumbing test)
-#   EXTRACT_MODEL=...     -> model override (default gpt-5-mini)
+#   EXTRACT_MODEL=...     -> model override (default gpt-6.1-terra; REASONING_EFFORT, default medium)
 #   EXTRACT_OUT_DIR=...   -> output folder (default outputs/extraction/interventions)
 #   EXTRACT_REPLAY=dir    -> no model call: read the saved s1int_*.json answers
 # Requires OPENAI_API_KEY (~/.Renviron).
@@ -31,7 +31,8 @@ suppressPackageStartupMessages({
 })
 
 MODE  <- Sys.getenv("EXTRACT_MODE", "pilot")
-MODEL <- Sys.getenv("EXTRACT_MODEL", "gpt-5-mini")
+MODEL <- Sys.getenv("EXTRACT_MODEL", "gpt-6.1-terra")
+REASONING_EFFORT <- Sys.getenv("REASONING_EFFORT", "medium")   # set in every call (9 Dec 2026): gpt-5-mini and gpt-5 were retired on 11 Dec 2026, and newer models do not all default to medium
 PROMPT_VERSION <- "int-v2.6"   # v2.6 (25 Nov 2026, Lolita: "I want quote only"): every "_stated" field is copied word for word, omissions shown with ' ... ' (rule 5; intervention, subsector, beneficiaries, GESI, method). v2.5 (24 Nov 2026, study of places; built on v2.3, the version of run 18; v2.4 was the version of run 19, not adopted): places only where the project implemented something, not the subjects of its studies, plans or proposals; evaluators' visited sites are places when the project worked there; level words, phrases and organisations are not place names; one spelling per place; the whole country in words gives the country; where complete lists sit (footnotes, tables with places as column headings, works by commune, committees by site, field-visit schedules). v2.3 (20 Nov 2026): a component is split only when the document reports results for its lines of work separately, and a result goes to the most specific intervention its quote names. v2.2 (20 Nov 2026): a place named with a figure of the project is a place of the project; units say what is counted and what happened to it; management figures are not results. v2.1 (20 Nov 2026, after test run 16): applications to a call are not results. v2.0 (20 Nov 2026): the prompts are rewritten and moved to 00_shared/prompts_extraction.R, following the OpenAI GPT-5 and Anthropic prompting guidance: one system prompt with the rules of evidence, the document first and the task last, XML tags around the document and around what the code hands over, plain sentences without capitals, every rule stated once, an empty field always allowed. Contradictions removed (results without a number are no longer asked for; two values for one result are two entries, not a note; value_type marks a figure that turns out not to be an achieved value, and the code removes it).Same fields as before. v1.7 (20 Nov 2026): an intervention's places are those of that line of work; figures of another funder's operation are not results. v1.6 (19 Nov 2026): result_stated is a one-sentence statement a reader understands without the document. v1.5 (18 Nov 2026, after test run 8): people first; the lines of an annex list under a total are not results. v1.4 (17 Nov 2026, before test run 4): the quote of a result must contain its value. v1.3 (17 Nov 2026, after test run 3): the project's own reports, posters, press coverage, study tours and office equipment are not results. v1.2 (17 Nov 2026, after test run 2): the list handed over is NOT complete (it comes mainly from tables), so this pass reads each intervention's narrative and ADDS the achieved results missing from the list, with or without a number. In test run 2 it trusted the list, added about 20 results where run 1 had contributed over a hundred, and 30 gold results stated in running text were lost. v1.1 (17 Nov 2026, after the pilot v2 test run): results are extracted ONCE, by extract_verbatim.R; this pass receives that numbered list and says which intervention each result belongs to (result_refs), so the same result no longer comes out of both passes (147 repeated rows in the test run). An intervention is a component or a distinct line of work, not each activity (133 interventions where the gold standard has 49). v1.0 (16 Nov 2026): interventions with nested results for the intervention-specific sheet; climatic and non-climatic rationale, GESI per intervention, baseline/target/year/qualifier/sub-group values per result. Previous history (loc-v1.x) under extract_locations.R:   # v1.5 (29 Sep 2026): decimals kept, value_type and category per row, every result listed (main ones chosen in code), AfDB three-decimal numbers, where sites are listed; v1.4: ultimate + evidenced beneficiary, document's own beneficiary statement captured, verbatim rationale, one shared result gate (coverage and ratings are not results)
 MODEL_TAG <- gsub("[^a-z0-9]+", "-", tolower(MODEL))
 REPLAY <- Sys.getenv("EXTRACT_REPLAY", "")
@@ -444,7 +445,7 @@ extract_doc <- function(pdf_path, focus = "", pcode = "", family = "", groups = 
       if (!file.exists(rf)) stop("no saved answer for this group (", basename(rf), ")")
       jsonlite::read_json(rf, simplifyVector = TRUE)
     }, error = function(e) e) else llm_try(function() {
-      chat <- chat_openai(model = MODEL, system_prompt = sys_int)
+      chat <- chat_openai(model = MODEL, api_args = list(reasoning_effort = REASONING_EFFORT), system_prompt = sys_int)
       imgs <- list(); ctx <- ctx0
       if (gname == "interventions") {
         rfp_all <- rf_pages(doc$pages, module)
