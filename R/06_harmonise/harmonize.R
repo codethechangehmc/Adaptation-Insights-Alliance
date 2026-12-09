@@ -40,7 +40,7 @@ suppressPackageStartupMessages({
 })
 
 MODEL <- Sys.getenv("HARMONIZE_MODEL", "gpt-5-mini")
-PROMPT_VERSION <- "s2-v1.1"   # v1.1 (17 Nov 2026, after the pilot v2 test run): budget basis read from financing-plan labels; the lead of a World Bank or AfDB form set by the document family; proposed actor codes written into the cells; a closing date later than the document makes the project ongoing. v1.0 (16 Nov 2026): the 11 November template (54 columns, one row per project, paired source columns, 'not reported' / 'unclear', multi-value coded fields, ISO3 actor-code proposals, start year from the screening)
+PROMPT_VERSION <- "s2-v1.12"   # v1.12 (25 Nov 2026, Lolita: "I want quote only"): rationale and GESI_project are the document's words, and every source quote is printed in the document (00_shared/quote_gate.R). v1.11 (24 Nov 2026, study of places; built on v1.9, the version of run 18; v1.10 was the run 19 version, not adopted): the scale reads the intervention places through the place rules of 00_shared/place_rules.R (a plan or proposal about places works at country level; level words, phrases and organisations are not places; the country in another form or in words is the country). v1.9 (20 Nov 2026, review of run 18): rationale judged passage by passage (achievements, lessons, findings, aims, approach and repeats removed); a disbursed amount in another currency than the budget is not entered; a date alone is an approval date when its heading says so; an ongoing project gets no closing year from another document. v1.8 (20 Nov 2026, after test run 17): the scale follows the places of the interventions (code decides multinational, all sub-national and all national; a mix is read with the interventions in view); explicit framing decided in code from the objective, the reading chooses among the other options; the approval year only from an approval date. v1.7 (20 Nov 2026, after test run 16): "Investment Project Financing" alone is not an instrument and is not mapped to investment. v1.6 (19 Nov 2026, after test run 15): project_scale judged on where most interventions take place (national work on institutions and planning is national; selected regions, islands, watersheds or sites are sub-national). v1.5 (19 Nov 2026, decision of Lolita): project_scale read from the text against the readme definitions for every project, given the countries where it implemented interventions; no automatic multinational. v1.4 (19 Nov 2026): beneficiaries (other only when no group is named, plain farmers are producers, an item naming several groups gives each); a GESI group must be named in its own item; the portion sums the shares of one mechanism. v1.3 (19 Nov 2026): a GESI approach needs an explicit cue in its own wording or quote (rule of Lolita), results for a social group set the two data options, the funding mechanism cell lists every mechanism of the portion. v1.2 (18 Nov 2026, after test run 8): the actor registry call is retried, an international body is matched by its acronym in brackets, the lead is not removed from the implementor cell by code (measured: wrong for 3 of 8 pilot projects); the prompt says when it belongs there. v1.1 (17 Nov 2026, after the pilot v2 test run): budget basis read from financing-plan labels; the lead of a World Bank or AfDB form set by the document family; proposed actor codes written into the cells; a closing date later than the document makes the project ongoing. v1.0 (16 Nov 2026): the 11 November template (54 columns, one row per project, paired source columns, 'not reported' / 'unclear', multi-value coded fields, ISO3 actor-code proposals, start year from the screening)
 DRY <- nzchar(Sys.getenv("HARMONIZE_DRY"))
 if (!nzchar(Sys.getenv("OPENAI_API_KEY")))
   for (.p in c(file.path(Sys.getenv("OneDrive"), "Documents", ".Renviron"),
@@ -51,6 +51,7 @@ full <- grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE)
 REPO <- if (length(full)) normalizePath(file.path(dirname(sub("^--file=", "", full[1])), "..", "..")) else getwd()
 OUT_DIR <- Sys.getenv("EXTRACT_OUT_DIR", file.path(REPO, "outputs", "extraction"))
 source(file.path(REPO, "R", "00_shared", "paths.R"))
+source(file.path(REPO, "R", "00_shared", "llm_retry.R"))      # llm_try(): a failed call is tried again (19 Nov 2026)
 source(file.path(REPO, "R", "00_shared", "vocab_cache.R"))
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -69,6 +70,7 @@ source(file.path(REPO, "R", "00_shared", "vocab_lists.R"))     # OPT, DEFS (temp
 source(file.path(REPO, "R", "00_shared", "actor_names.R"))
 source(file.path(REPO, "R", "00_shared", "clean_fields.R"))
 source(file.path(REPO, "R", "00_shared", "loc_rules.R"))       # det_target
+source(file.path(REPO, "R", "00_shared", "place_rules.R"))     # s2-v1.11: place names for the scale (24 Nov 2026)
 
 NR <- "not reported"
 `%||%` <- function(a, b) if (is.null(a) || !length(a)) b else a
@@ -123,8 +125,8 @@ llm_map <- function(field, texts, options, definitions = "", na_rule = "") {
   spec <- type_object(mapping = type_array(items = type_object(
     i = type_integer("Input number."),
     choice = type_string("One option verbatim, 'OTHER' or 'NOT STATED'."))))
-  res <- tryCatch(chat$chat_structured(prompt, type = spec),
-                  error = function(e) { warning(field, ": ", conditionMessage(e)); NULL })
+  res <- llm_try(function() chat$clone()$chat_structured(prompt, type = spec), label = field)
+  if (inherits(res, "error")) { warning(field, ": ", conditionMessage(res)); res <- NULL }
   if (is.null(res)) { out[idx] <- ""; return(out) }
   m <- res$mapping
   if (is.data.frame(m)) m <- lapply(seq_len(nrow(m)), function(i) as.list(m[i, ]))
@@ -211,6 +213,14 @@ resolve_actors <- function(all_names, context = NULL) {
   ctx_of <- function(u) if (!is.null(context) && u %in% names(context)) context[[u]] else ""
   map <- setNames(vapply(uniq, function(u) {
     cd <- match_actor_det(u, AIDX)$code
+    # s2-v1.9 (run 18, Comoros: "DGEF" matched the Burkina Faso DGEF, BFA88, by its acronym): a match to a national body
+    # of a country the document never names is not kept; the name goes on to the country match and the proposals
+    if (!is.na(cd)) { .k <- match(cd, CIDX$code)
+      if (!is.na(.k) && nzchar(CIDX$tail[.k]) && nzchar(ctx_of(u)) && !actor_in_context(CIDX$tail[.k], ctx_of(u), CIDX$traps)) cd <- NA_character_ }
+    if (is.na(cd)) {                                   # s2-v1.2: an international body named with its acronym in brackets
+      ac <- regmatches(u, regexpr("[(][A-Z][A-Za-z&-]{1,9}[)]", u)); ac <- if (length(ac)) gsub("[()]", "", ac) else ""
+      if (nzchar(ac)) { k <- which(toupper(areg$acro) == toupper(ac) & grepl("^(GLO|CON|REG)", areg$code)); if (length(k) == 1) cd <- areg$code[k] }
+    }
     if (is.na(cd)) cd <- match_actor_country(u, ctx_of(u), CIDX)
     cd
   }, character(1)), uniq)
@@ -259,8 +269,14 @@ resolve_actors <- function(all_names, context = NULL) {
       country = type_string("For NEW national actors: the country of the headquarters, e.g. 'Rwanda'. Empty otherwise."),
       acronym = type_string("The organisation's acronym if commonly used, else empty."),
       actor_type = type_enum(values = OPT$actor_type, description = "For NEW actors: the type of organisation."))))
-    res <- tryCatch(chat$chat_structured(paste0("ORGANISATIONS AND CANDIDATES:\n", paste(lines, collapse = "\n")),
-                                         type = spec), error = function(e) NULL)
+    res <- llm_try(function() chat$clone()$chat_structured(paste0("ORGANISATIONS AND CANDIDATES:\n", paste(lines, collapse = "\n")),
+                                         type = spec), label = "actors")
+    if (inherits(res, "error")) res <- NULL
+    for (.try in 1:2) if (is.null(res)) {              # s2-v1.2: one failed call left 14 actors without a code (test run 8)
+      Sys.sleep(5)
+      res <- tryCatch(chat$chat_structured(paste(c("ORGANISATIONS AND CANDIDATES:", lines), collapse = intToUtf8(10)), type = spec), error = function(e) NULL)
+    }
+    if (is.null(res)) cat("  actors                     WARNING: the registry call failed three times; new actors are proposed without a code", intToUtf8(10))
     if (!is.null(res)) {
       m <- res$mapping
       if (is.data.frame(m)) m <- lapply(seq_len(nrow(m)), function(i) as.list(m[i, ]))
@@ -502,6 +518,13 @@ actor_cell <- function(names_col, i) {
 h$project_lead <- vapply(seq_len(nrow(h)), function(i) actor_cell(g("project_lead_name"), i), character(1))
 h$funder       <- vapply(seq_len(nrow(h)), function(i) actor_cell(g("funder_names"), i), character(1))
 h$implementor  <- vapply(seq_len(nrow(h)), function(i) actor_cell(g("implementor_names"), i), character(1))
+# s2-v1.2: the lead is the agency accountable to the funder; it is not repeated as implementor when the
+# document names an executing entity
+h$implementor <- vapply(seq_len(nrow(h)), function(i) {
+  im <- trimws(strsplit(h$implementor[i], ";")[[1]]); ld <- trimws(strsplit(h$project_lead[i], ";")[[1]])
+  rest <- setdiff(im, c(ld, "unclear", ""))
+  h$implementor[i]   # measured 18 Nov 2026: removing the lead was wrong for 3 of 8 pilot projects (the lead executes there); the rule is in the prompt only
+}, character(1))
 
 # identification and timing
 h$project_title <- vapply(g("project_title"), clean_title, character(1), USE.NAMES = FALSE)
@@ -564,21 +587,169 @@ for (i in which(!nzchar(h$countries_ISO3))) {
 h$location_count <- vapply(g("location_count"), clean_count, character(1), USE.NAMES = FALSE)
 h$location_count_estimated <- ifelse(!nzchar(h$location_count), "",
                                      ifelse(nzchar(g("location_count_qualifier")), "yes", "no"))
-n_ctry <- lengths(strsplit(h$countries_ISO3, ";"))
-scale_det <- ifelse(n_ctry > 1, "multinational", "")
-scale_txt <- paste0("scope: ", g("scope_stated"), " | locations: ", g("location_count"), " ", g("location_notes"))
-h$project_scale <- scale_det
-open_sc <- !nzchar(scale_det) & nzchar(trimws(paste(g("scope_stated"), g("location_notes"))))
-if (any(open_sc)) h$project_scale[open_sc] <- llm_map("project_scale (geographic level of the project)",
-  scale_txt[open_sc], OPT$project_scale, DEFS$project_scale)
+# s2-v1.5 (decision of Lolita, 19 Nov 2026): the scale is read from the text against the readme definitions for every
+# project. The reading is given the countries where the project implemented interventions; a regional programme the
+# project belongs to does not make a one-country project multinational.
+scale_txt <- paste0("countries where this project implemented interventions: ", ifelse(nzchar(h$countries_ISO3), h$countries_ISO3, "not stated"),
+                    " | scope: ", g("scope_stated"), " | locations: ", g("location_count"), " ", g("location_notes"))
+h$project_scale <- ""
+# s2-v1.8 (20 Nov 2026, after test run 17): the scale follows the places of the project's interventions (intervention
+# pass, s1int_rows). Two countries or more: multinational. Every intervention with a place at a named place below the
+# country: sub-national. Every intervention at country level (the country, nationwide, or national institutions with no
+# place named): national. A mix goes to the reading below, which is now shown the interventions and their places.
+.int_dir <- Sys.getenv("INT_OUT_DIR", file.path(OUT_DIR, "interventions"))
+.ivf <- list.files(.int_dir, "^s1int_rows_.*\\.csv$", full.names = TRUE)
+.IV <- if (length(.ivf)) tryCatch({ x <- read.csv(.ivf[order(file.mtime(.ivf), decreasing = TRUE)][1], stringsAsFactors = FALSE,
+          colClasses = "character", encoding = "UTF-8"); x[is.na(x)] <- ""; x }, error = function(e) NULL) else NULL
+.NATIONAL_WORDS <- "\\b(national|nationwide|country-wide|countrywide|ministr\\w*|government|polic(y|ies)|strateg(y|ies)|planning|institutions?)\\b"
+.iv_lines <- character(nrow(h))
+for (i in seq_len(nrow(h))) {
+  iso <- trimws(strsplit(h$countries_ISO3[i], ";")[[1]]); iso <- iso[nzchar(iso)]
+  if (length(iso) >= 2) { h$project_scale[i] <- "multinational"; note(i, paste0("project_scale: multinational, interventions in ", length(iso), " countries (", paste(iso, collapse = ", "), ")")); next }
+  if (is.null(.IV)) next
+  hint <- g("project_code_hint")[i]
+  k <- if (nzchar(hint)) .IV$project_code_hint == hint else tolower(.IV$document) == tolower(g("document")[i])
+  iv <- .IV[k, , drop = FALSE]; iv <- iv[!duplicated(paste(iv$document, iv$intervention_no)), , drop = FALSE]
+  if (!nrow(iv)) next
+  cn <- tolower(unique(trimws(c(unlist(strsplit(iv$countries, ";")), unlist(strsplit(g("countries_stated")[i], ";"))))))
+  cn <- cn[nzchar(cn)]
+  lev <- vapply(seq_len(nrow(iv)), function(r) {
+    loc <- trimws(unlist(strsplit(iv$locations[r], ";"))); loc <- loc[nzchar(loc)]
+    # s2-v1.11 (24 Nov 2026, study of places): the place rules of the intervention sheet (00_shared/place_rules.R). An
+    # intervention that is only a plan or a proposal about places works at country level; a level word, a phrase or an
+    # organisation is not a place; a list is its places; the country under another form or in words is the country.
+    if (length(loc) && place_plan_only(iv$intervention_stated[r])) return("country")
+    loc <- unlist(lapply(loc, place_split_list))
+    loc <- loc[!nzchar(vapply(loc, place_name_problem, character(1)))]
+    if (!length(loc)) return(if (grepl(.NATIONAL_WORDS, tolower(iv$intervention_stated[r]), perl = TRUE)) "country" else "unknown")
+    c1 <- trimws(strsplit(iv$countries[r], ";")[[1]])[1] %||% ""; if (is.na(c1)) c1 <- ""
+    isc <- vapply(loc, function(x) tolower(x) %in% cn || place_whole_country(x) || (nzchar(c1) && place_country_form(x, c1)) ||
+                    grepl("^(national|nationwide|country-wide|whole country)$", tolower(x)), logical(1))
+    if (all(isc)) "country" else "place"
+  }, character(1))
+  .iv_lines[i] <- paste0("interventions and their places: ", paste(sprintf("(%d) %s [%s]", seq_len(nrow(iv)), substr(squash(iv$intervention_stated), 1, 110),
+                         ifelse(nzchar(iv$locations), iv$locations, "no place named")), collapse = "; "))
+  known <- lev[lev != "unknown"]
+  if (!length(known)) next
+  if (all(known == "place")) { h$project_scale[i] <- "sub-national"; note(i, paste0("project_scale: sub-national, the ", length(known), " intervention(s) with a place are all at named places below the country")) }
+  else if (all(known == "country")) { h$project_scale[i] <- "national"; note(i, paste0("project_scale: national, the ", length(known), " intervention(s) with a place are all at country level or with national institutions")) }
+}
+open_sc <- !nzchar(h$project_scale) & nzchar(trimws(paste(g("scope_stated"), g("location_notes"), h$countries_ISO3, .iv_lines)))
+# the interventions first: the decision cache keys on the first 300 characters, and they are what the scale is judged on
+scale_txt <- ifelse(nzchar(.iv_lines), paste0(.iv_lines, " | ", scale_txt), scale_txt)
+# a project whose places include a district, region or province is not a community or household project (run 17,
+# Zambia: 'community' for work across the Eastern Province); the levels come from the locations call
+.lcf <- list.files(.int_dir, "^s1int_locations_.*\\.csv$", full.names = TRUE)
+.LC <- if (length(.lcf)) tryCatch({ x <- read.csv(.lcf[order(file.mtime(.lcf), decreasing = TRUE)][1], stringsAsFactors = FALSE,
+          colClasses = "character", encoding = "UTF-8"); x[is.na(x)] <- ""; x }, error = function(e) NULL) else NULL
+.wide <- vapply(seq_len(nrow(h)), function(i) !is.null(.LC) && any(.LC$project_code_hint == g("project_code_hint")[i] &
+  grepl("district|region|province|county|zoba|state|governorate|department|woreda|landscape|watershed|basin|national park|protected area", tolower(.LC$level_stated))), logical(1))
+.lab_sc <- "project_scale (geographic level at which THIS project was carried out, judged from the countries where it implemented interventions and the places where it worked. Judge where MOST of the interventions take place: national when most of the work covers the whole country or is aimed at national institutions (policies, national planning, national systems, ministries), even if workshops are held in several regions; sub-national when most of the work is in selected regions, districts, islands, watersheds or sites of one country, even if it also supports national institutions; community or individual/household only when the whole project works in one village or a few communities or with individual households, not when it works at sites spread over districts or a province. A regional programme or a group of countries that the project belongs to does not make a project carried out in one country multinational)"
+for (.wd in c(TRUE, FALSE)) {
+  .w <- open_sc & (.wide == .wd)
+  # with the interventions and their places in view the scale can be judged: 'unclear' is not offered then (run 18, Djibouti)
+  .opts_sc <- if (.wd) setdiff(OPT$project_scale, c("community", "individual/household")) else OPT$project_scale
+  for (.kn in c(TRUE, FALSE)) {
+    .w2 <- .w & (nzchar(.iv_lines) == .kn)
+    # a label of its own: the decision cache would otherwise return an earlier answer that is no longer an option
+    if (any(.w2)) h$project_scale[.w2] <- llm_map(if (.kn) paste(.lab_sc, "The interventions and their places are given, so the scale can be judged: choose the option that fits where most of the work took place.") else .lab_sc, scale_txt[.w2], if (.kn) .opts_sc[!grepl("^unclear", .opts_sc)] else .opts_sc, DEFS$project_scale,
+      na_rule = if (.kn) "The interventions and the places where they took place are given, with 'no place named' where the document names none: choose the option that fits where most of the work took place. Answer 'NOT STATED' only when no intervention is given." else "")
+  }
+}
+if (nzchar(Sys.getenv("DEBUG_SCALE"))) { cat("DEBUG scale:", h$project_scale, "| open:", open_sc, "| wide:", .wide, "| iv:", nzchar(.iv_lines), "
+") }
 h$project_scale[startsWith(h$project_scale, "OTHER:")] <- "unclear/unspecified"
 
 # rationale and framing
+# s2-v1.8 (20 Nov 2026, test of the rationale prompt on 12 documents): a rationale passage gives a reason. Where the
+# document states none, the model filled the fields with the objective, a component, an aim or what the project did
+# (Comoros: "- The project restored 2,737 hectares"). Such a passage is not kept, with a note.
+.rat_bad <- function(x, obj, problem_field) {
+  t <- tolower(squash(x)); o <- tolower(squash(obj))
+  if (!nzchar(t) || t == "not reported") return("")
+  if (nzchar(o) && (t == o || (nchar(t) > 40 && nchar(o) > 40 && (grepl(substr(o, 1, 60), t, fixed = TRUE) || grepl(substr(t, 1, 60), o, fixed = TRUE)))))
+    return("it is the objective statement")
+  if (grepl("^\\W*the (overall |overarching |main |general |development )?(project('s)? )?(development )?objectives? (of the project )?(is|are|was|were)\\b", t, perl = TRUE))
+    return("it is the objective statement")
+  # s2-v1.9 (run 18, Eritrea and Gambia): "The overall goal of this Programme was ...", "The SPCR has the objectives of ..."
+  if (grepl("^\\W*the (overall |overarching |main |general |ultimate )?(goal|aim|purpose)s? of (this|the) (project|programme|program)\\b|\\b(has|had) the (overall |main )?(objectives?|goals?|aims?) of\\b", t, perl = TRUE))
+    return("it is the objective statement")
+  if (grepl("^\\s*(-|•|\\(?[ivx]+\\)|component [0-9])", t, perl = TRUE)) return("it is a list item or a component, not a reason")
+  if (grepl("\\b(the project|this project|it)\\s+(has\\s+|had\\s+)?(restored|established|built|constructed|trained|reached|supported|provided|implemented|achieved|installed|planted|developed|rehabilitated|distributed)\\b", t, perl = TRUE))
+    return("it reports what the project did")
+  # s2-v1.9 (run 18): an achievement with another subject ("The technical studies ... have improved the information base",
+  # "Completed water harvesting infrastructure has proven effective", "rainwater harvesting systems are supporting irrigation")
+  if ((grepl(paste0("\\b(has|have) (improved|proven|enabled|strengthened|contributed|benefit+ed|helped)\\b|\\b(is|are) (supporting|helping|enabling|improving|contributing)\\b|^\\W*completed\\b|",
+                    "\\bnot only (assisted|helped|improved|enhanced|contributed)\\b|\\bwith farmers (establishing|planting|adopting)\\b"), t, perl = TRUE)) &&
+      !grepl("\\b(has|have) not\\b", t, perl = TRUE))
+    return("it reports what was achieved")
+  # a lesson or a recommendation of the evaluation (Eritrea: "Hence, it is important to increase investments ...")
+  if (grepl("\\b(hence|therefore|thus),? it is (important|necessary|recommended)\\b|\\blessons? learn|\\bit is recommended\\b", t, perl = TRUE))
+    return("it is a lesson or a recommendation, not the situation before the project")
+  # a finding of the evaluation on the project's own work (Ethiopia: "Private Sector Engagement: Engagement remained small-scale")
+  if (grepl("^\\W*[a-z /&-]{3,40}: (engagement|implementation|uptake|coordination|participation|progress|delivery) (remained|was|has been|is)\\b", t, perl = TRUE))
+    return("it is a finding of the evaluation on the project")
+  if (problem_field && grepl("^\\W*the (overall |main )?(aim|goal|purpose)\\b|\\bobjectives? (is|are|was|were) to\\b|\\b(had|has) a (dual |twofold |double )?purpose\\b|\\bpurpose (was|is) to\\b", t, perl = TRUE))
+    return("it states an aim, not the problem")
+  # s2-v1.9 (run 18, Eritrea "It also focused on building capacity", Gambia "it targeted improving the information base")
+  if (problem_field && grepl("\\b(it|the project|the programme|the program|the design( of the project)?)( also)? (targeted|focused on|aimed (at|to)|sought to)\\b", t, perl = TRUE))
+    return("it states what the project aimed at, not the problem")
+  ""
+}
+# s2-v1.9 (run 18): what the project does is not why it was needed (Morocco "To achieve these objectives, the project
+# provides for ...", Kenya "The KCSAP brought together components to enable ...")
+RAT_APPROACH_RX <- paste0("^\\W*to achieve (these|this|the) objectives?\\b|\\b(the project|this project|it) (provides for|will (provide|support|finance|establish))\\b|",
+                          "\\bbrought together\\b[^.]{0,40}\\bcomponents?\\b|\\b(comprises?|consists? of)\\b[^.]{0,30}\\bcomponents?\\b|",
+                          "\\b(it|the project|this project|the programme|the program)( also)? (focused on|targeted|aimed to|aims to|sought to|seeks to|carries out|carried out)\\b")
+# Each passage of a field (passages are joined by "...") is judged on its own: a bad passage is removed and the
+# others stay. For the project rationale, a passage already quoted as the climatic or non-climatic problem is removed.
+.rat_clean <- function(x, obj, problem_field, other = character(0)) {
+  if (!nzchar(squash(x)) || tolower(squash(x)) == "not reported") return(list(value = x, why = ""))
+  seg <- trimws(strsplit(squash(x), "\\s*(\\.\\.\\.|…)\\s*")[[1]]); seg <- seg[nzchar(seg)]
+  keep <- character(0); why <- character(0)
+  for (s in seg) {
+    w <- .rat_bad(s, obj, problem_field)
+    ls <- tolower(s)
+    if (!nzchar(w) && length(other) && any(vapply(other, function(o) nzchar(o) && grepl(substr(ls, 1, 80), tolower(squash(o)), fixed = TRUE), logical(1))))
+      w <- "the passage is already quoted as the climatic or non-climatic problem"
+    if (!nzchar(w) && !problem_field && grepl(RAT_APPROACH_RX, ls, perl = TRUE)) w <- "it describes what the project does, not why it was needed"
+    if (nzchar(w)) why <- c(why, paste0(w, " (\"", substr(s, 1, 70), "\")")) else keep <- c(keep, s)
+  }
+  list(value = paste(keep, collapse = " ... "), why = paste(why, collapse = "; "))
+}
+# the passages as extracted, before the cleaning below: the framing reads them (run 18, Zambia: "This approach not only
+# assisted in combating soil erosion and flooding" is not a problem statement, but it shows what the project addresses)
+.rat_raw <- data.frame(clim = gc_chr(h, "rationale_climate"), proj = gc_chr(h, "rationale_project"), stringsAsFactors = FALSE)
+for (.fld in c("rationale_climate", "rationale_nonclimate", "rationale_project")) {
+  for (i in seq_len(nrow(h))) {
+    .oth <- if (.fld == "rationale_project") c(h$rationale_climate[i], h$rationale_nonclimate[i]) else character(0)
+    .r <- .rat_clean(h[[.fld]][i], h$objective_stated[i], .fld != "rationale_project", .oth)
+    if (nzchar(.r$why)) {
+      note(i, paste0(.fld, ": passage not kept, ", .r$why)); h[[.fld]][i] <- .r$value
+      if (!nzchar(.r$value)) for (.c in paste0(.fld, c("_page", "_check"))) if (.c %in% names(h)) h[[.c]][i] <- ""
+    }
+  }
+}
 h$adaptation_framing <- ""
-fr_txt <- paste0("objective: ", g("objective_stated"), " | climatic rationale: ", g("rationale_climate"))
-open_fr <- nzchar(g("objective_stated")) | nzchar(g("rationale_climate"))
-if (any(open_fr)) h$adaptation_framing[open_fr] <- llm_map("adaptation_framing (how explicitly the project is framed as adaptation)",
-  fr_txt[open_fr], OPT$adaptation_framing, DEFS$adaptation_framing)
+# s2-v1.8 (20 Nov 2026): 'explicit' is decided in code. Readme: adaptation or climate resilience is a stated objective.
+# The objective names adaptation or resilience, or climate change without being only about mitigation (all ten gold
+# projects coded explicit pass this; the two that are not, Malawi and Zambia, do not). The reading then chooses only
+# between the other options, with the objective, the climatic rationale and the project rationale in view.
+.obj <- tolower(g("objective_stated"))
+.expl <- grepl("adapt|resilien|r\u00e9silien", .obj, perl = TRUE) |
+  (grepl("climate change|climate variab|climate risk|climate shock|changement climatique", .obj) & !grepl("mitigation|emission|carbon", .obj))
+h$adaptation_framing[.expl] <- "explicit adaptation objective"
+for (i in which(.expl)) note(i, "adaptation_framing: explicit, the objective names adaptation, resilience or climate change")
+fr_txt <- paste0("objective: ", g("objective_stated"), " | climatic rationale: ", .rat_raw$clim, " | why the project was needed: ", .rat_raw$proj)
+open_fr <- !.expl & (nzchar(g("objective_stated")) | nzchar(.rat_raw$clim))
+.fr_opts <- setdiff(OPT$adaptation_framing, "explicit adaptation objective")
+# with a climatic rationale the framing can be determined, so 'unclear' is not offered (run 17, Zambia: 'unclear')
+.has_clim <- nzchar(.rat_raw$clim) & tolower(.rat_raw$clim) != "not reported"
+.lab_fr <- "adaptation_framing (how the project is framed as adaptation; the objective does not name adaptation or climate resilience, so it is not explicit)"
+for (.ok in c(TRUE, FALSE)) {
+  .w <- open_fr & (.has_clim == .ok)
+  if (any(.w)) h$adaptation_framing[.w] <- llm_map(.lab_fr, fr_txt[.w], if (.ok) setdiff(.fr_opts, "unclear") else .fr_opts, DEFS$adaptation_framing)
+}
 h$adaptation_framing[startsWith(h$adaptation_framing, "OTHER:")] <- "unclear"
 text_type <- function(...) {
   st <- c(...); st <- st[nzchar(st) & st != "skipped"]
@@ -608,7 +779,22 @@ mb <- map_multi("target_beneficiary_project (who the project targets)", ben_item
                   # beneficiaries without naming a group. Coded 'other' until the
                   # proposed option 'individuals (no specified group)' is in the template.
                   if (grepl("no group named", tolower(x), fixed = TRUE)) return("other")
+                  # s2-v1.4: plain farmers are producers; smallholder only when the document says so
+                  if (grepl("farmers?", tolower(x)) && !grepl("small|subsistence|peasant|group|association|organi|union|cooperative", tolower(x))) return("producer")
                   d <- det_target(x); if (nzchar(d)) d else detect_beneficiary(x) })
+# s2-v1.4: an item that names several groups gives each of them ('poor and vulnerable households'); 'other'
+# stays only when no group at all is named
+BEN_CUES <- c("vulnerable population" = "vulnerable", "low-income households" = "poor |poorest|low-income|ultra-poor",
+              "household" = "households?", "community" = "communit", "women" = "wom[ae]n|female", "youth" = "youth|young",
+              "cooperative" = "cooperatives?|saccos?", "pastoralist/herder" = "pastoral|herder|nomad",
+              "female-headed households" = "female[- ]headed|women[- ](headed|led)")
+mb$value <- vapply(seq_len(nrow(h)), function(i) {
+  v <- trimws(strsplit(mb$value[i], ";", fixed = TRUE)[[1]]); v <- v[nzchar(v)]
+  txt <- tolower(paste(ben_items[[i]], collapse = " | "))
+  if (!grepl("no group named", txt, fixed = TRUE)) for (o in names(BEN_CUES)) if (grepl(BEN_CUES[o], txt, perl = TRUE)) v <- c(v, o)
+  v <- unique(v); if (length(v) > 1) v <- setdiff(v, "other")
+  paste(v, collapse = "; ")
+}, character(1))
 h$target_beneficiary_project <- mb$value
 for (i in seq_len(nrow(h))) note(i, mb$other[i])
 
@@ -618,7 +804,84 @@ ga <- map_multi("GESI_approaches", split_items(g("GESI_approaches_stated")), OPT
 gesi_absent <- grepl("does not address gender equality", g("GESI_project"))
 h$GESI_mentioned <- ifelse(nzchar(gi$value) | nzchar(ga$value) | (nzchar(g("GESI_project")) & !gesi_absent), "yes",
                     ifelse(suppressWarnings(as.integer(g("kw_gender_pages"))) %in% 0L, "no", "unclear"))
+# s2-v1.4: a GESI group is kept when its own wording or quote names it; smallholders and communities that are
+# simply the beneficiaries are not GESI groups; 'other' only when it is alone
+GROUP_CUES <- c("children/orphans" = "child|orphan|girls?|boys?|pupils?", "youth" = "youth|young", "elderly" = "elder|older (persons|people)|the aged",
+                "women" = "wom[ae]n|female|gender", "female-headed households" = "female[- ]headed|women[- ](headed|led)", "widows" = "widow",
+                "people with disabilities" = "disab", "people living with HIV or chronic illness" = "hiv|aids|chronic",
+                "smallholder and subsistence farmers" = "vulnerable|marginal|disadvantag|poorest|exclu|subsistence",
+                "other marginalized groups" = "marginal|disadvantag|vulnerable|minorit|exclu")
+gi <- local({
+  items <- split_items(g("GESI_groups_stated")); ev <- g("GESI_groups_evidence"); flat <- unlist(items)
+  code1 <- if (length(flat)) map_multi("GESI_groups_targeted", as.list(flat), OPT$GESI_groups, DEFS$GESI_groups)$value else character(0)
+  pos <- 0L; dropped <- 0L
+  value <- vapply(seq_along(items), function(i) {
+    out <- character(0)
+    for (v in items[[i]]) {
+      pos <<- pos + 1L
+      k <- regexpr(substr(v, 1, 40), ev[i], fixed = TRUE)
+      txt <- tolower(paste(v, if (k > 0) substr(ev[i], k, k + nchar(v) + 320) else ""))
+      for (o in trimws(strsplit(code1[pos], ";", fixed = TRUE)[[1]])) {
+        if (!nzchar(o)) next
+        cue <- GROUP_CUES[o]
+        if (is.na(cue) || grepl(cue, tolower(v), perl = TRUE) || (o %in% c("smallholder and subsistence farmers", "other marginalized groups") && grepl(cue, txt, perl = TRUE))) out <- c(out, o) else dropped <<- dropped + 1L
+      }
+    }
+    out <- unique(out); if (length(out) > 1) out <- setdiff(out, "other")
+    paste(out, collapse = "; ")
+  }, character(1))
+  cat("  GESI_groups_targeted       ", dropped, "group(s) set aside: not named in their own item", intToUtf8(10))
+  list(value = value, other = gi$other)
+})
 h$GESI_groups_targeted <- ifelse(nzchar(gi$value), gi$value, ifelse(h$GESI_mentioned == "yes", "none stated", ""))
+# s2-v1.3 (Lolita, 19 Nov 2026): an approach is coded only when it is explicit or very clear, never from general
+# wording. Each item is coded on its own and kept when its wording or its quote carries a cue of the option.
+GESI_CUES <- c(
+  "gender/social analysis or GESI strategy/action plan" = "gender (and inclusion |and social inclusion )?(action )?plan|gender (analysis|assessment|diagnostic|strategy|audit)|social (analysis|assessment)|gesi (strategy|action|analysis|assessment)|needs assessment",
+  "GESI objectives, targets or quotas" = "target|quota|goal of|at least [0-9]|objective of [0-9]",
+  "sex/age-disaggregated indicators or data" = "disaggregat|by sex|by gender|by age|[0-9][0-9.,]* ?(%|percent)? ?(of them |of whom |were |are )?(women|female|males?|men|youth)|(women|females?|males?|youth)[^.;]{0,25}[0-9]",
+  "dedicated GESI budget or staff" = "gender (specialist|expert|officer|focal|unit|budget|advisor)|gesi (specialist|officer|budget)|social inclusion (specialist|officer)|budget line",
+  "targeted participation/outreach" = "women[- ]only|separate (women|consultation)|quota|specifically target|particularly,? women|especially (for )?(women|youth)|were targeted|targeted (at|mobili|outreach)|prioriti[sz]",
+  "tailored services, training or technologies" = "local languages?|schedul|literacy|adapted to|tailored|flexible|within a one-hour|easier (to|for)|more accessible|suit(ed|able)? (to|for) women",
+  "access to finance, inputs or assets" = "credit|loans?|grants?|inputs?|equipment|assets?|livestock|seeds?|vouchers?|cash|savings|materials|packages?|beehives|chicks",
+  "land and natural resource rights/tenure" = "land (rights?|tenure|titl|allocat)|allocated land|tenure|access to (land|water|grazing)",
+  "leadership and decision-making" = "decision|leader|committees?|boards?|chair|treasurer|secretar|governance",
+  "household dialogue/social norms change" = "household (dialogue|methodolog)|social norms?|gender roles|norms",
+  "income, jobs or livelihoods for target groups" = "incomes?|jobs?|employ|livelihoods?|enterprises?|business|workers|income[- ]generating",
+  "labour- and time-saving measures (incl. childcare)" = "time|workloads?|labou?r[- ]saving|childcare|distance to water|drudgery",
+  "local/indigenous knowledge" = "(indigenous|local|traditional) knowledge",
+  "policy or institutional change for inclusion" = "polic(y|ies)|laws?|bills?|regulations?|by-?laws?|institutionali[sz]|curricul",
+  "GESI-related results reported" = "[0-9]")
+.gesi_group_cue <- "women|woman|female|girls?|youth|young|elder|disab|hiv|indigenous|marginal|vulnerable|widow|pastoral|minorit|poor|gender"
+ga <- local({
+  items <- split_items(g("GESI_approaches_stated")); ev <- g("GESI_approaches_evidence"); proj <- g("GESI_project")
+  flat <- unlist(items)
+  code1 <- if (length(flat)) map_multi("GESI_approaches", as.list(flat), OPT$GESI_approaches, DEFS$GESI_approaches)$value else character(0)
+  pos <- 0L; kept <- 0L; dropped <- 0L
+  value <- vapply(seq_along(items), function(i) {
+    out <- character(0)
+    for (v in items[[i]]) {
+      pos <<- pos + 1L
+      op <- trimws(strsplit(code1[pos], ";", fixed = TRUE)[[1]]); op <- op[nzchar(op)]
+      # the quote that travels with this item
+      k <- regexpr(paste0(substr(v, 1, 40), collapse = ""), ev[i], fixed = TRUE)
+      q <- if (k > 0) substr(ev[i], k, k + nchar(v) + 420) else ""
+      txt <- tolower(paste(v, q))
+      for (o in op) {
+        cue <- GESI_CUES[o]
+        ok <- is.na(cue) || (grepl(cue, txt, perl = TRUE) && grepl(.gesi_group_cue, txt, perl = TRUE))
+        if (ok) { out <- c(out, o); kept <<- kept + 1L } else dropped <<- dropped + 1L
+      }
+    }
+    all_txt <- tolower(paste(ev[i], proj[i]))
+    fig <- "[0-9][0-9.,]* ?(%|percent)? ?(of them |of whom |of the [a-z ]{0,20}|were |are )?(women|female|females|youth|girls)|(women|females?|youth|female[- ]headed households)[^.;]{0,30}[0-9]"
+    if (grepl(fig, all_txt, perl = TRUE)) out <- c(out, "GESI-related results reported", "sex/age-disaggregated indicators or data")
+    out <- unique(out); out <- c(setdiff(out, "other"), if (length(out) == 1 && identical(out, "other")) "other")
+    paste(out, collapse = "; ")
+  }, character(1))
+  cat("  GESI_approaches            ", kept, "option(s) kept with an explicit cue,", dropped, "set aside as inferred from general wording", intToUtf8(10))
+  list(value = value, other = ga$other)
+})
 h$GESI_approaches <- ifelse(nzchar(ga$value), ga$value, ifelse(h$GESI_mentioned == "yes", "none stated", ""))
 for (i in seq_len(nrow(h))) { note(i, gi$other[i]); note(i, ga$other[i]) }
 h$GESI_project <- vapply(g("GESI_project"), clean_gesi, character(1), USE.NAMES = FALSE)
@@ -632,6 +895,22 @@ h$GESI_text_type <- ifelse(nzchar(h$GESI_project) & !gesi_absent, "paraphrased",
 for (m in c("budget_total", "budget_lead_share", "disbursed")) {
   v <- money_num(g(m)); h[[m]] <- ifelse(is.na(v), "", format_money(v))
 }
+# s2-v1.9 (run 18, Morocco PACCZO: budget "In US$ 9 970 000", disbursed "88 581 382 MAD"): the budget and the disbursed
+# amount are entered in one currency. A disbursed figure printed in another currency is not entered; nothing is converted.
+.cur_of <- function(s) {
+  s <- tolower(s %||% "")
+  if (grepl("n\\$|\\bnad\\b", s)) "NAD" else if (grepl("us\\$|\\busd\\b|\\$|dollars?", s)) "USD"
+  else if (grepl("\\bmad\\b|\\bdhs?\\b|dirhams?", s)) "MAD" else if (grepl("\\buac?\\b|units? of account", s)) "UA"
+  else if (grepl("\\beur\\b|euros?|€", s)) "EUR" else ""
+}
+for (i in seq_len(nrow(h))) {
+  .cb <- .cur_of(g("budget_total_stated")[i]); .cd <- .cur_of(g("disbursed_stated")[i])
+  if (nzchar(h$disbursed[i]) && nzchar(.cb) && nzchar(.cd) && .cb != .cd) {
+    note(i, paste0("disbursed not entered: the document prints it in ", .cd, " (\"", substr(squash(g("disbursed_stated")[i]), 1, 40),
+                   "\") and the budget in ", .cb, "; the amounts are not converted"))
+    h$disbursed[i] <- ""
+  }
+}
 h$finance_reporting_status <- ifelse(nzchar(h$budget_total) & nzchar(h$disbursed), "budget and disbursement reported",
                               ifelse(nzchar(h$budget_total), "budget only",
                               ifelse(nzchar(h$disbursed), "disbursement only", "not reported")))
@@ -643,6 +922,35 @@ h$currency <- vapply(seq_len(nrow(h)), function(i)
     map_currency(g("currency")[i], strsplit(h$countries_ISO3[i], "; ")[[1]]) else "", character(1))
 h$budget_year <- vapply(g("budget_year"), function(y) { m <- regmatches(y, regexpr("(19|20)[0-9]{2}", y)); if (length(m)) m else "" },
                         character(1), USE.NAMES = FALSE)
+# s2-v1.7 (run 17, Lesotho): the approval year is kept only when its quote is an approval date; the year of
+# "Project inception 08 October 2020" was entered for a document that prints no approval date
+.appr_q <- g("budget_year_quote")
+# s2-v1.9 (run 18, Eritrea: the quote is only "24.01.2017", printed under the column heading "Date approved"): a quote
+# that is a date alone is an approval date when the text just before it on its page says so
+.PGT_H <- list()
+.before_on_page <- function(doc, pg, quote, n = 250) {
+  pg <- suppressWarnings(as.integer(pg)); q <- squash(quote)
+  if (!nzchar(doc %||% "") || is.na(pg) || nchar(q) < 6) return("")
+  if (is.null(.PGT_H[[doc]])) {
+    led <- tryCatch(read.csv(file.path(GL_ROOT, "04_Screening", "scope_screen.csv"), stringsAsFactors = FALSE, fileEncoding = "UTF-8-BOM"), error = function(e) NULL)
+    path <- ""; if (!is.null(led)) { k <- which(tolower(led$filename) == tolower(basename(doc))); if (length(k)) path <- file.path(DOCS_ROOT, led$folder[k[1]], led$filename[k[1]]) }
+    .PGT_H[[doc]] <<- if (nzchar(path) && file.exists(path)) tryCatch(suppressMessages(pdftools::pdf_text(path)), error = function(e) character(0)) else character(0)
+  }
+  x <- .PGT_H[[doc]]; if (pg < 1 || pg > length(x)) return("")
+  t <- squash(x[pg]); k <- regexpr(q, t, fixed = TRUE)
+  if (k < 0) return("")
+  substr(t, max(1, k - n), k - 1)
+}
+.appr_cue <- "approv|endorse|board|approbation|date approved"
+for (i in which(nzchar(h$budget_year) & !grepl(.appr_cue, tolower(.appr_q)))) {
+  .ctx <- .before_on_page(gc_chr(h, "document")[i], g("budget_year_page")[i], .appr_q[i])
+  if (grepl(.appr_cue, tolower(.ctx))) {
+    note(i, paste0("budget_year: ", h$budget_year[i], " kept, the date is printed under an approval heading (\"...", substr(.ctx, max(1, nchar(.ctx) - 70), nchar(.ctx)), "\")"))
+    next
+  }
+  note(i, paste0("budget_year: ", h$budget_year[i], " not kept, its quote is not an approval date (\"", substr(squash(.appr_q[i]), 1, 60), "\")"))
+  h$budget_year[i] <- ""
+}
 h$exchange_rate_to_USD <- ifelse(h$currency == "USD", "1", "")
 h$budget_total_USD <- ""; h$disbursed_USD <- ""; h$budget_share_africa_agri <- ""
 fm <- mapply(map_funding_det, g("instrument_stated"), g("funder_names"), USE.NAMES = FALSE)
@@ -651,14 +959,32 @@ from_port <- vapply(port, function(p) paste(c(if (grepl("\\bloans?\\b|\\bcredits
   if (grepl("\\bgrants?\\b", p)) "grant", if (grepl("invest", p)) "investment", if (grepl("other", p)) "other"), collapse = "; "),
   character(1), USE.NAMES = FALSE)
 fm[!nzchar(fm)] <- from_port[!nzchar(fm)]
-open_fm <- !nzchar(fm) & nzchar(g("instrument_stated"))
+fm <- unname(mapply(function(x, y) {            # s2-v1.3: loan or other named in the portion were missing from the cell in 5 of 12 projects
+  v <- unique(trimws(c(strsplit(x, ";", fixed = TRUE)[[1]], strsplit(y, ";", fixed = TRUE)[[1]]))); v <- v[nzchar(v) & v != "unclear"]
+  if (length(v)) paste(v[order(match(v, c("grant", "loan", "blended", "investment", "other")))], collapse = "; ") else x
+}, fm, from_port))
+# s2-v1.7 (run 16, Rwanda): "Investment Project Financing" is a category of World Bank operation, not an
+# instrument; on its own it was mapped to 'investment' for a project financed by a small grant
+.instr <- trimws(gsub("investment project financing", "", g("instrument_stated"), ignore.case = TRUE))
+open_fm <- !nzchar(fm) & nzchar(.instr)
 if (any(open_fm)) fm[open_fm] <- llm_map("funding_mechanism (financing instrument type)",
-  paste0("instrument wording: ", g("instrument_stated"), " | portion: ", g("funding_mechanism_portion"))[open_fm],
+  paste0("instrument wording: ", .instr, " | portion: ", g("funding_mechanism_portion"))[open_fm],
   OPT$funding_mechanism, DEFS$funding_mechanism)
 fm[startsWith(fm, "OTHER:")] <- "other"
 h$funding_mechanism <- fm
 h$funding_mechanism_portion <- vapply(g("funding_mechanism_portion"), function(x) clean_funding_portion(x)$value,
                                       character(1), USE.NAMES = FALSE)
+# s2-v1.4: the shares of one mechanism are summed (two trust-fund grants are one 'grant'); 'other-other' is 'other'
+h$funding_mechanism_portion <- vapply(h$funding_mechanism_portion, function(x) {
+  if (!nzchar(x)) return(x)
+  pt <- trimws(strsplit(x, " + ", fixed = TRUE)[[1]])
+  lbl <- trimws(sub("[(][^()]*[)]$", "", pt)); lbl <- sub("^other ?- ?other$", "other", lbl)
+  pct <- suppressWarnings(as.numeric(gsub("[^0-9.]", "", ifelse(grepl("[(][^()]*[)]$", pt), sub("^.*[(]([^()]*)[)]$", "[1]", pt), ""))))
+  pct <- suppressWarnings(as.numeric(vapply(pt, function(z) { m <- regmatches(z, regexpr("[0-9][0-9.]*(?= ?%[)]$)", z, perl = TRUE)); if (length(m)) m else NA_character_ }, character(1))))
+  if (any(is.na(pct)) || !any(duplicated(lbl))) return(paste(ifelse(is.na(pct), lbl, paste0(lbl, " (", pct, "%)")), collapse = " + "))
+  u <- unique(lbl)
+  paste(vapply(u, function(l) paste0(l, " (", round(sum(pct[lbl == l]), 1), "%)"), character(1)), collapse = " + ")
+}, character(1), USE.NAMES = FALSE)
 h$finance_notes <- vapply(seq_len(nrow(h)), function(i) {
   parts <- c(squash(g("finance_notes")[i]),
              budget_notes_for(h$budget_total[i], h$budget_lead_share[i]),
@@ -809,6 +1135,15 @@ out <- lapply(seq_along(keys), function(n) {
   r
 })
 p <- dplyr::bind_rows(out)
+# s2-v1.9 (run 18, Morocco PACCZO): the merge above fills an empty field of the main document from another document
+# of the project. The closing year the rules had emptied (the project was ongoing at the date of the final evaluation)
+# came back from the mid-term report's implementation period. An ongoing project has no closing year.
+for (i in which(p$project_status == "ongoing" & nzchar(p$closure_year))) {
+  p$extraction_notes[i] <- paste(c(p$extraction_notes[i][nzchar(p$extraction_notes[i])], paste0("closure year ", p$closure_year[i],
+    " from another document of the project left empty: the project was ongoing at the date of the main document")), collapse = " | ")
+  p$closure_year[i] <- ""
+  if ("closure_year_source" %in% names(p)) p$closure_year_source[i] <- ""
+}
 
 # ---------------------------------------------- missing-value conventions ---
 # template: text and coded fields 'not reported' when the document is silent,
@@ -828,6 +1163,51 @@ p$harmonize_version <- PROMPT_VERSION
 p$session1_file <- basename(s1_csv)
 
 SOURCE_COLS <- paste0(c(names(SRC), "start_year"), "_source")
+# s2-v1.11 (24 Nov 2026, "all pages in sources are wrong"): every quote is cited at the page that prints it, with the
+# printed page number when the page has one (00_shared/page_locator.R); rationale_pages and GESI_pages follow
+source(file.path(REPO, "R", "00_shared", "page_locator.R"))
+p <- pl_fix_frame(p, intersect(SOURCE_COLS, names(p)),
+                  list(rationale_pages = c("rationale_climate_source", "rationale_nonclimate_source", "rationale_project_source"),
+                       GESI_pages = c("GESI_groups_targeted_source", "GESI_approaches_source", "GESI_project_source")),
+                  function(i) { ds <- trimws(strsplit(paste(p$documents[i] %||% "", p$main_document[i] %||% "", sep = ";"), ";")[[1]]); unique(ds[nzchar(ds)]) })
+# s2-v1.12 (25 Nov 2026, Lolita: "I want quote only"): the rationale fields keep only the passages printed in the
+# document; GESI_project is the document's passage (GESI_project_quote) when the text given is not printed; a quote of a
+# source cell that is not printed is replaced by a marker (00_shared/quote_gate.R)
+source(file.path(REPO, "R", "00_shared", "quote_gate.R"))
+.qn <- c(passages = 0L, emptied = 0L, gesi = 0L, sources = 0L)
+for (i in seq_len(nrow(p))) {
+  dd <- trimws(strsplit(paste(p$documents[i] %||% "", p$main_document[i] %||% "", sep = ";"), ";")[[1]]); dd <- unique(dd[nzchar(dd)])
+  note <- character(0)
+  for (f in c("rationale_climate", "rationale_nonclimate", "rationale_project")) {
+    k <- qg_keep(dd, p[[f]][i])
+    if (!k$all_ok) {
+      p[[f]][i] <- k$text; .qn["passages"] <- .qn["passages"] + k$dropped
+      if (!length(k$kept)) .qn["emptied"] <- .qn["emptied"] + 1L
+      if (k$dropped) note <- c(note, sprintf("%s: %d passage(s) not printed in the document removed%s", f, k$dropped, if (!length(k$kept)) ", none left" else ""))
+    }
+  }
+  g <- p$GESI_project[i]
+  if (!grepl("^The document does not address", g)) {
+    k <- qg_keep(dd, g)
+    if (!k$all_ok) {
+      q <- qg_keep(dd, p$GESI_project_quote[i] %||% "")
+      p$GESI_project[i] <- if (length(q$kept)) paste(q$kept, collapse = " ... ") else k$text
+      .qn["gesi"] <- .qn["gesi"] + 1L
+      note <- c(note, if (length(q$kept)) "GESI_project: the summary given is replaced by the document's passage" else "GESI_project: text not printed in the document removed")
+    }
+  }
+  for (cc in intersect(SOURCE_COLS, names(p))) {
+    r <- qg_source(p[[cc]][i], dd)
+    if (r$removed) { p[[cc]][i] <- r$text; .qn["sources"] <- .qn["sources"] + r$removed }
+  }
+  if (length(note)) p$extraction_notes[i] <- squash(paste(p$extraction_notes[i], paste0("Quotes only: ", paste(note, collapse = "; "), ".")))
+}
+.has_txt <- function(x) nzchar(x) & !tolower(trimws(x)) %in% QG_EMPTY
+p$rationale_text_type <- ifelse(.has_txt(p$rationale_climate) | .has_txt(p$rationale_nonclimate) | .has_txt(p$rationale_project), "quoted", "")
+p$GESI_text_type <- ifelse(.has_txt(p$GESI_project) & !grepl("^The document does not address", p$GESI_project), "quoted", "")
+cat("  quotes only: ", .qn["passages"], " rationale passage(s) not printed removed (", .qn["emptied"], " field(s) left empty); GESI_project replaced or cut in ",
+    .qn["gesi"], " project(s); ", .qn["sources"], " source quote(s) not printed replaced by a marker
+", sep = "")
 diag <- setdiff(names(p), c(TEMPLATE_COLS, SOURCE_COLS))
 p <- p[, c(TEMPLATE_COLS, SOURCE_COLS, c("project_key", "documents", "main_document", setdiff(diag, c("project_key", "documents", "main_document"))))]
 

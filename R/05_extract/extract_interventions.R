@@ -32,7 +32,7 @@ suppressPackageStartupMessages({
 
 MODE  <- Sys.getenv("EXTRACT_MODE", "pilot")
 MODEL <- Sys.getenv("EXTRACT_MODEL", "gpt-5-mini")
-PROMPT_VERSION <- "int-v1.4"   # v1.4 (17 Nov 2026, before test run 4): the quote of a result must contain its value. v1.3 (17 Nov 2026, after test run 3): the project's own reports, posters, press coverage, study tours and office equipment are not results. v1.2 (17 Nov 2026, after test run 2): the list handed over is NOT complete (it comes mainly from tables), so this pass reads each intervention's narrative and ADDS the achieved results missing from the list, with or without a number. In test run 2 it trusted the list, added about 20 results where run 1 had contributed over a hundred, and 30 gold results stated in running text were lost. v1.1 (17 Nov 2026, after the pilot v2 test run): results are extracted ONCE, by extract_verbatim.R; this pass receives that numbered list and says which intervention each result belongs to (result_refs), so the same result no longer comes out of both passes (147 repeated rows in the test run). An intervention is a component or a distinct line of work, not each activity (133 interventions where the gold standard has 49). v1.0 (16 Nov 2026): interventions with nested results for the intervention-specific sheet; climatic and non-climatic rationale, GESI per intervention, baseline/target/year/qualifier/sub-group values per result. Previous history (loc-v1.x) under extract_locations.R:   # v1.5 (29 Sep 2026): decimals kept, value_type and category per row, every result listed (main ones chosen in code), AfDB three-decimal numbers, where sites are listed; v1.4: ultimate + evidenced beneficiary, document's own beneficiary statement captured, verbatim rationale, one shared result gate (coverage and ratings are not results)
+PROMPT_VERSION <- "int-v2.6"   # v2.6 (25 Nov 2026, Lolita: "I want quote only"): every "_stated" field is copied word for word, omissions shown with ' ... ' (rule 5; intervention, subsector, beneficiaries, GESI, method). v2.5 (24 Nov 2026, study of places; built on v2.3, the version of run 18; v2.4 was the version of run 19, not adopted): places only where the project implemented something, not the subjects of its studies, plans or proposals; evaluators' visited sites are places when the project worked there; level words, phrases and organisations are not place names; one spelling per place; the whole country in words gives the country; where complete lists sit (footnotes, tables with places as column headings, works by commune, committees by site, field-visit schedules). v2.3 (20 Nov 2026): a component is split only when the document reports results for its lines of work separately, and a result goes to the most specific intervention its quote names. v2.2 (20 Nov 2026): a place named with a figure of the project is a place of the project; units say what is counted and what happened to it; management figures are not results. v2.1 (20 Nov 2026, after test run 16): applications to a call are not results. v2.0 (20 Nov 2026): the prompts are rewritten and moved to 00_shared/prompts_extraction.R, following the OpenAI GPT-5 and Anthropic prompting guidance: one system prompt with the rules of evidence, the document first and the task last, XML tags around the document and around what the code hands over, plain sentences without capitals, every rule stated once, an empty field always allowed. Contradictions removed (results without a number are no longer asked for; two values for one result are two entries, not a note; value_type marks a figure that turns out not to be an achieved value, and the code removes it).Same fields as before. v1.7 (20 Nov 2026): an intervention's places are those of that line of work; figures of another funder's operation are not results. v1.6 (19 Nov 2026): result_stated is a one-sentence statement a reader understands without the document. v1.5 (18 Nov 2026, after test run 8): people first; the lines of an annex list under a total are not results. v1.4 (17 Nov 2026, before test run 4): the quote of a result must contain its value. v1.3 (17 Nov 2026, after test run 3): the project's own reports, posters, press coverage, study tours and office equipment are not results. v1.2 (17 Nov 2026, after test run 2): the list handed over is NOT complete (it comes mainly from tables), so this pass reads each intervention's narrative and ADDS the achieved results missing from the list, with or without a number. In test run 2 it trusted the list, added about 20 results where run 1 had contributed over a hundred, and 30 gold results stated in running text were lost. v1.1 (17 Nov 2026, after the pilot v2 test run): results are extracted ONCE, by extract_verbatim.R; this pass receives that numbered list and says which intervention each result belongs to (result_refs), so the same result no longer comes out of both passes (147 repeated rows in the test run). An intervention is a component or a distinct line of work, not each activity (133 interventions where the gold standard has 49). v1.0 (16 Nov 2026): interventions with nested results for the intervention-specific sheet; climatic and non-climatic rationale, GESI per intervention, baseline/target/year/qualifier/sub-group values per result. Previous history (loc-v1.x) under extract_locations.R:   # v1.5 (29 Sep 2026): decimals kept, value_type and category per row, every result listed (main ones chosen in code), AfDB three-decimal numbers, where sites are listed; v1.4: ultimate + evidenced beneficiary, document's own beneficiary statement captured, verbatim rationale, one shared result gate (coverage and ratings are not results)
 MODEL_TAG <- gsub("[^a-z0-9]+", "-", tolower(MODEL))
 REPLAY <- Sys.getenv("EXTRACT_REPLAY", "")
 # .Renviron lives in the OneDrive-redirected Documents folder; a shell that
@@ -59,6 +59,7 @@ full <- grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE)
 REPO <- if (length(full)) normalizePath(file.path(dirname(sub("^--file=", "", full[1])), "..", "..")) else getwd()
 OUT_DIR <- Sys.getenv("EXTRACT_OUT_DIR", file.path(REPO, "outputs", "extraction", "interventions"))
 source(file.path(REPO, "R", "00_shared", "paths.R"))          # safe_name(): project codes are not filename-safe
+source(file.path(REPO, "R", "00_shared", "llm_retry.R"))      # llm_try(): a failed call is tried again (19 Nov 2026)
 source(file.path(REPO, "R", "00_shared", "clean_fields.R"))
 source(file.path(REPO, "R", "00_shared", "rf_table.R"))       # the same table reader as the general pass
 RAW_DIR <- file.path(OUT_DIR, "raw")
@@ -95,174 +96,11 @@ build_doc_text <- function(pages, sel) {
   txt
 }
 
-SYSTEM <- paste(
-  "You are a meticulous VERBATIM data-extraction assistant for grey-literature",
-  "project evaluation documents (African agriculture climate adaptation).",
-  "Your subject is WHAT the project implemented and WHERE: its adaptation",
-  "interventions, the places where they were carried out, and the results",
-  "reported for each.",
-  "You extract passages and literal facts EXACTLY as the document states them.",
-  "You never classify into external categories — that happens later, elsewhere.",
-  "When a value or passage is not in the document, return an empty string.",
-  "Report actual values, not planned/target ones. The text carries [page N]",
-  "markers: always report the page number for everything you extract.",
-  "HARD RULES: (1) Numbers describing the evaluation's own methodology",
-  "(sample sizes, respondents, focus groups) are never project results —",
-  "though the methodology itself belongs in evidence_methodology fields.",
-  "(2) In documents covering several projects, read only this project's",
-  "content. (3) Places named only as travel logistics, control/comparison",
-  "sites, ministry office addresses or geographic context are NOT",
-  "intervention locations.")
-
-pg <- function() type_array(items = type_integer(),
-  description = "Page numbers ([page N]) where this information was found.")
-
-GROUPS <- list(
-
-locations = list(
-  task = paste(
-    "Enumerate EVERY distinct named location in Africa where this project",
-    "actually implemented adaptation interventions or reached beneficiaries.",
-    "Sweep the WHOLE document: component descriptions, results sections,",
-    "annex site lists, maps' captions, tables. Count each place once, at",
-    "every level the document names it (a named village AND its district",
-    "are two entries — each level gets its own entry). Include countries",
-    "when the document works at country level. Exclude places that are",
-    "only: evaluation travel stops, control/comparison sites, capital",
-    "cities mentioned as ministry seats, other projects' sites, or",
-    "geographic context (rivers, borders, climate zones).",
-    "WHERE SITES ARE LISTED: World Bank completion reports name them in the",
-    "data sheet, the component descriptions and the results annex; AfDB",
-    "completion reports in the project area paragraph and the beneficiaries",
-    "table; GEF, GCF and Adaptation Fund evaluations in the methodology and",
-    "site chapters and in annex site lists; portal forms rarely name sites."),
-  type = type_object(
-    locations = type_array(description = "One entry per distinct named intervention location.",
-      items = type_object(
-        name = type_string("The PLACE NAME ONLY, exactly as printed in the document: 'Kiboga', not 'Kiboga district', not 'Kiboga (Uganda)', not 'Kiboga and 4 other villages'. No administrative word, no country in brackets, no parentheses, no counts, no description. For a country entry, the country name alone. If a set of places is only ever named as a group ('20 pilot villages'), do NOT put that phrase here — enumerate the individual named places, and if none are named, skip it."),
-        level_stated = type_string("The administrative level in the document's own words: village, town, city, commune, district, province, region, county, sub-county, watershed, country... Empty if the document never says."),
-        country = type_string("Country this location is in."),
-        page = type_integer("Page where this location is (first) named as an intervention site."))),
-    enumeration_notes = type_string("One sentence: what kinds of lists were found where (e.g. '14 pilot villages listed in Annex 3 p.61; 4 districts named in component descriptions'). Empty if trivial."),
-    project_beneficiary_stated = type_string(paste(
-      "The document's OWN statement of who the project benefits, quoted",
-      "exactly. Documents usually say this outright - look for a",
-      "'direct project beneficiaries' indicator in the results framework, a",
-      "beneficiary table or count (often disaggregated by sex or youth), a",
-      "'the project targets/serves/reaches X' sentence, or the target-group",
-      "description in the objectives. Quote the clearest such passage,",
-      "naming the group, not the institution delivering the work.",
-      "Empty only if the document never states who benefits.")),
-    project_beneficiary_page = type_integer("Page of that beneficiary statement. 0 if none."),
-    source_pages = pg())),
-
-interventions = list(
-  task = paste(
-    "List the project's INTERVENTIONS and say which results belong to each.",
-    "An intervention is a COMPONENT or a DISTINCT LINE OF WORK of the project",
-    "for adaptation: what the project did under one heading, for one purpose",
-    "(irrigation and water infrastructure; climate-smart practices through",
-    "farmer groups; research and seed systems; weather and market information",
-    "services; index insurance; capacity building of institutions). It is NOT",
-    "each activity, each output or each indicator row: twenty training",
-    "sessions are one intervention, and so are the dams, canals and wells of a",
-    "water component. Most projects have between 3 and 8 interventions. Follow",
-    "the document's own components where it has them; split a component only",
-    "when it holds clearly different lines of work.",
-    "Work through the component descriptions, the results sections, the",
-    "results framework and the annexes.",
-    "RULES:",
-    "(a) One entry per distinct intervention. If the document reports the SAME",
-    "intervention separately for several places, make one entry PER PLACE.",
-    "If places are only ever treated jointly, one entry naming all of them.",
-    "(b) An intervention without a reported result is still an entry, with an",
-    "empty results list.",
-    "(c) RESULTS ARE NOT EXTRACTED AGAIN HERE. When a numbered list 'RESULTS",
-    "ALREADY EXTRACTED' follows this task, give for each intervention, in",
-    "result_refs, the NUMBERS of the results on that list that the",
-    "intervention produced. Each result belongs to at most one intervention; a",
-    "result reported for the whole project (total beneficiaries, an",
-    "objective-level indicator) belongs to none and is left out. Use the",
-    "'results' field for every result of this intervention that is NOT on the",
-    "list. THE LIST IS NOT COMPLETE: it comes mainly from the indicator tables",
-    "and misses much of what the narrative reports. So, for each intervention,",
-    "READ ITS NARRATIVE (the component's achievements, the efficacy or",
-    "effectiveness text, the boxes and the annexes about it) and ADD every",
-    "achieved result you find there that is not on the list: people reached,",
-    "registered, insured or trained; areas, works and equipment; yields,",
-    "incomes, prices, time or cost savings; AND achievements stated without a",
-    "number (an institution created and working, a system in operation, a law",
-    "adopted, a facility that is not working, an activity not delivered), with",
-    "value empty and category 'qualitative'. Before adding, check the list: a",
-    "figure already there is referenced by its number, never written again.",
-    "A result without a number must be something that HAPPENED: never a",
-    "target, a plan, an intention, an activity under way, a recommendation or",
-    "a rating. The project's own paperwork and publicity are not results:",
-    "its reports and baseline study, posters, banners, articles, videos, press",
-    "coverage, study tours, meetings attended, office equipment and its own",
-    "monitoring system. When no list is given, list all the results as before.",
-    "(d) ONLY AFRICA: an intervention carried out only outside Africa is not",
-    "listed.",
-    "(e) All *_stated fields quote or closely paraphrase the document in up to",
-    "50 words, in the document's language. Fields named *_quote are copied",
-    "EXACTLY, word for word: they are machine-checked against the page.",
-    "(f) LOCATION NAMES: place name only, no country in brackets, no",
-    "administrative word, no counts; several places joined by '; '.",
-    "RESULTS: a result is a quantity or an achievement the project delivered",
-    "or changed: people reached or trained, hectares restored or irrigated,",
-    "yields or incomes, infrastructure built, groups formed, plans adopted.",
-    "NEVER a result: durations and dates; the evaluation's own methodology",
-    "numbers (sample sizes, people interviewed, focus groups); staffing and",
-    "administrative counts; budgets, disbursements or any money amount except",
-    "an income, price, revenue or saving of beneficiaries; figures from a",
-    "predecessor programme; people compensated or resettled under",
-    "safeguards; an evaluation rating; a count of places that only says",
-    "where the project worked. Say for each figure whether it is achieved, a",
-    "target, a baseline, a plan, an estimate or a context statistic: only an",
-    "achieved value is a result, and its baseline and target go on the same",
-    "entry. AfDB tables print numbers with three decimals: '7,520.000' is",
-    "7520 and '3.600' is 3.6."),
-  type = type_object(
-    interventions = type_array(description = "One entry per intervention (per place where the document reports places separately).",
-      items = type_object(
-        intervention_stated = type_string("WHAT was implemented, quoted or closely paraphrased, up to 50 words."),
-        intervention_quote = type_string("Short exact quote from the document describing this intervention."),
-        intervention_page = type_integer("Page of that quote."),
-        locations = type_string("Location NAME(S) of this intervention, exactly as the document names them, several joined by '; '. Empty if the document ties it to no place."),
-        countries = type_string("Country or countries of these locations, joined by '; '."),
-        subsector_stated = type_string("The agricultural domain this intervention targets, quoted or closely paraphrased (crop production, livestock, fisheries, land and water management, value chains...)."),
-        rationale_climate = type_string("The climatic stressor or benefit THIS intervention responds to, copied exactly from the document (up to 50 words). Empty if the document states none for it."),
-        rationale_nonclimate = type_string("The non-climatic stressor or benefit THIS intervention responds to, copied exactly (up to 50 words). Empty if none stated."),
-        rationale_stated = type_string("The overall reason for this intervention as the document gives it, copied exactly (up to 50 words). Empty if none stated - an empty cell is better than an invented one."),
-        rationale_page = type_integer("Page of the rationale passage(s). 0 if none."),
-        target_beneficiary_stated = type_string("WHO ULTIMATELY BENEFITS from this intervention, in the document's own words. A ministry, agency or project team is the channel, not the beneficiary. Quote a passage that SHOWS this group benefiting (reached, trained, supported, received). Empty if none."),
-        target_beneficiary_page = type_integer("Page of that passage. 0 if none."),
-        GESI_stated = type_string("How gender or social inclusion is considered in THIS intervention (quotas, women-only groups, adapted training, youth targeting...), as the document says. Empty if nothing is said."),
-        GESI_groups = type_string("Social groups this intervention targets from an inclusion perspective, as named (women; youth; ...), joined by '; '. Empty if none."),
-        GESI_page = type_integer("Page of the GESI passage. 0 if none."),
-        result_refs = type_array(items = type_integer(), description = "Numbers ([R..]) of the results on the list 'RESULTS ALREADY EXTRACTED' that this intervention produced. Empty array if none or if no list was given."),
-        results = type_array(description = "The results the document reports for this intervention that are NOT on the list of results already extracted: read the narrative and add them, with or without a number (all its results when no list was given). Empty array only when the narrative adds nothing.",
-          items = type_object(
-            result_stated = type_string("The result as the document states it, quoted or closely paraphrased, up to 50 words."),
-            result_quote = type_string("The indicator row or sentence that states this result, copied EXACTLY (up to 40 words). The quote MUST contain the value itself, as printed: for a table row copy the label WITH its cells, not the label alone; never give a value you computed, and never a quote that states a different figure."),
-            value = type_string("EXACTLY ONE number as digits, keeping the decimals the document gives: 2829, not '2,829'; 4700000, not '4.7 million'; 43, not '43 percent'. No units, qualifiers or ranges. Empty for a qualitative result."),
-            value_qualifier = type_string("Qualifying word(s) printed with the figure: 'about', 'over', 'more than', 'approximately', 'estimated', 'environ'. Empty when exact."),
-            unit_stated = type_string("What the value counts, in the document's words: 'farmers trained', 'hectares', 'boreholes'. % for a percentage. Empty if no value."),
-            baseline = type_string("Baseline value of the same indicator as digits, if given. Empty otherwise."),
-            target = type_string("Target value of the same indicator as digits, if given. Empty otherwise."),
-            year = type_string("Year the value was measured or reported, if printed. Empty otherwise."),
-            value_type = type_enum(values = c("achieved", "target", "baseline", "planned", "estimate", "context"),
-              description = "achieved = an actual value at the latest date reported (the only kind that is a result); target; baseline; planned = a design figure; estimate = a projection or economic-analysis figure; context = a statistic about the place, not the project."),
-            category = type_enum(values = c("reach_people", "physical_quantity", "effect_rate", "institutional", "qualitative", "other"),
-              description = "reach_people = people, households, farmers, jobs or trainees; physical_quantity = land, water, production, animals, length or structures; effect_rate = a percentage, rate, yield, income or other measure of change; institutional = plans, policies, agreements, committees, systems; qualitative = a result stated without a figure; other."),
-            disaggregated = type_string("Values of this result for specific groups as 'group: value' pairs joined by '; ', groups named as in the document. Empty if none."),
-            methodology_stated = type_string("HOW the result was assessed, in the document's words (survey, interviews, monitoring data, field visits...). Empty if unstated."),
-            evidence_source_stated = type_string("The data or documents the result comes from, as named (progress reports, M&E system, endline survey...). Empty if unstated."),
-            page = type_integer("Page where the result is stated.")))
-      )),
-    intervention_notes = type_string("Caveats affecting the list (double counting across places, contradictory site lists, data-quality warnings), briefly. Empty if none."),
-    source_pages = pg()))
-)
+# The system prompt, the two tasks and their answer forms are in
+# 00_shared/prompts_extraction.R (20 Nov 2026), with the prompts of the main
+# pass and the reading step. The fields of the forms are those of int-v1.7.
+source(file.path(REPO, "R", "00_shared", "prompts_extraction.R"))
+GROUPS <- int_groups()
 
 # ------------------------------------------------------- junk gates (code) --
 word_count <- function(x) lengths(gregexpr("\\S+", x)) * nzchar(trimws(x))
@@ -559,20 +397,16 @@ extract_doc <- function(pdf_path, focus = "", pcode = "", family = "", groups = 
   meta <- list(project_code_hint = pcode, document = basename(pdf_path),
                model = MODEL, prompt_version = PROMPT_VERSION,
                run_date = format(Sys.Date()))
-  focus_line <- if (nzchar(focus)) paste0(
-    "IMPORTANT — this document covers SEVERAL programs/projects. Extract ",
-    "ONLY for ", focus, ". Ignore every other program's sites, rows and ",
-    "results, and double-check each row: a location that belongs to another ",
-    "program in this document must not appear. ") else ""
+  # prompts_extraction.R: one system prompt for both calls; the user turn is
+  # the document, then what earlier calls and the code found, then the task
+  sys_int <- int_system(module$label, module$traps)
   raw <- list()
   for (gname in names(groups)) {
     g <- groups[[gname]]
     # the family says where results tables, components and site lists sit
     fam_note <- paste(Filter(function(x) !is.null(x) && nzchar(x),
                              list(module$notes$results, module$notes$geography)), collapse = " ")
-    prompt <- paste0("DOCUMENT (page-tagged):\n\n", doc$text,
-                     "\n\n---\nTASK: ", focus_line, g$task,
-                     if (nzchar(fam_note)) paste0("\n\nTHIS DOCUMENT FAMILY (", module$label, "): ", fam_note) else "")
+    ctx0 <- character(0)
     # ---- coverage injection (v1.2): the enumeration pass already found the
     # places; without this the row pass silently covered only a third of them.
     if (gname == "interventions" && !is.null(raw$locations)) {
@@ -586,15 +420,8 @@ extract_doc <- function(pdf_path, focus = "", pcode = "", family = "", groups = 
       }, character(1))
       keepn <- nzchar(nm) & !duplicated(tolower(paste(nm, ct)))
       if (any(keepn)) {
-        lst <- paste0("- ", nm[keepn], ifelse(nzchar(ct[keepn]), paste0("  [", ct[keepn], "]"), ""))
         cat("  coverage   ", sum(keepn), "enumerated location(s) injected\n")
-        prompt <- paste0(prompt,
-          "\n\nLOCATIONS ALREADY IDENTIFIED IN THIS DOCUMENT (", sum(keepn), "):\n",
-          paste(lst, collapse = "\n"),
-          "\n\nCOVERAGE REQUIREMENT: every location on this list where the",
-          " document says what was done or achieved must appear in at least one",
-          " intervention. Use exactly these place names. A location you leave",
-          " out must be named in intervention_notes with the reason.")
+        ctx0 <- c(ctx0, ctx_locations(nm[keepn], ct[keepn]))   # the rule that goes with it is in the task
       }
     }
     if (gname == "interventions" && !is.null(S1_RES)) {
@@ -607,13 +434,7 @@ extract_doc <- function(pdf_path, focus = "", pcode = "", family = "", groups = 
           substr(ifelse(nzchar(mine$metric_stated), mine$metric_stated, mine$result_quote), 1, 140), mine$page,
           ifelse(nzchar(mine$component), paste0(" | ", substr(mine$component, 1, 60)), ""))
         cat("  results    ", nrow(mine), "result(s) from the general pass handed over for assignment\n")
-        prompt <- paste0(prompt,
-          "\n\nRESULTS ALREADY EXTRACTED FROM THIS DOCUMENT (", nrow(mine), "), numbered:\n",
-          paste(lst, collapse = "\n"),
-          "\n\nAssign them: put each result's number in the result_refs of the ONE",
-          " intervention that produced it. Do not copy them into 'results'.",
-          " Then add, in 'results', what the narrative reports for each intervention",
-          " and this list lacks.")
+        ctx0 <- c(ctx0, ctx_results(lst))
       }
     }
     t0 <- Sys.time()
@@ -622,9 +443,9 @@ extract_doc <- function(pdf_path, focus = "", pcode = "", family = "", groups = 
                                      substr(doc_name, 1, 55), "_", gname, ".json"))
       if (!file.exists(rf)) stop("no saved answer for this group (", basename(rf), ")")
       jsonlite::read_json(rf, simplifyVector = TRUE)
-    }, error = function(e) e) else tryCatch({
-      chat <- chat_openai(model = MODEL, system_prompt = paste(SYSTEM, "DOCUMENT FAMILY:", paste0(module$label, "."), module$traps))
-      imgs <- list()
+    }, error = function(e) e) else llm_try(function() {
+      chat <- chat_openai(model = MODEL, system_prompt = sys_int)
+      imgs <- list(); ctx <- ctx0
       if (gname == "interventions") {
         rfp_all <- rf_pages(doc$pages, module)
         # the family's results table read AS A TABLE, columns named (protocol
@@ -635,7 +456,7 @@ extract_doc <- function(pdf_path, focus = "", pcode = "", family = "", groups = 
                    error = function(e) character(0))
         if (length(tbl)) {
           cat("  rf-table   ", length(tbl), "indicator row(s) with named columns\n")
-          prompt <- paste0(prompt, rf_table_note(tbl, module))
+          ctx <- c(ctx, ctx_table(tbl, isTRUE(module$rf$names_may_shift)))
         }
         rfp <- if (isTRUE(module$rf$vision)) rfp_all else integer(0)
         for (p in rfp) {
@@ -649,18 +470,14 @@ extract_doc <- function(pdf_path, focus = "", pcode = "", family = "", groups = 
         if (length(imgs)) {
           cat("  rf-vision  ", length(imgs), "table page(s) attached [page",
               rfp[1], "onward]\n")
-          prompt <- paste0(prompt,
-            "\n\nATTACHED IMAGES: the results-framework/table pages [page ",
-            paste(rfp[seq_along(imgs)], collapse = ", "), "] rendered as ",
-            "images, because table layouts scramble in the text layer. Read ",
-            "intervention and location values from the images wherever the text ",
-            "is unclear.")
+          ctx <- c(ctx, ctx_images(rfp[seq_along(imgs)]))
         }
       }
+      prompt <- int_user(doc$text, gname, focus, fam_note, ctx)
       if (length(imgs)) do.call(chat$chat_structured,
                                 c(list(prompt), imgs, list(type = g$type)))
       else chat$chat_structured(prompt, type = g$type)
-    }, error = function(e) e)
+    }, label = gname)
     secs <- round(as.numeric(difftime(Sys.time(), t0, units = "secs")), 1)
     if (inherits(res, "error")) {
       warning(gname, " failed: ", conditionMessage(res))

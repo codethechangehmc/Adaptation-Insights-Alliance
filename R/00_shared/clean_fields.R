@@ -340,19 +340,48 @@ unit_is_thing <- function(unit) {
 # One of about twenty standard units for a result, beside the unit as the
   # document words it (decision of 17 Nov 2026: 179 spellings for 236 results
   # could not be filtered or summed). "" when there is no unit to standardise.
+# 20 Nov 2026: the standard unit is read from the HEAD of the unit (the words before of / for / in / per ...), so
+# 'GBV Constitutions for Women and Children' is a number, not people; a reviewed table
+# (catalogues/vocabulary/unit_standard_table.csv) settles the wordings the patterns get wrong.
+.UNIT_TABLE <- NULL
+unit_table <- function() {
+  if (is.null(.UNIT_TABLE)) {
+    f <- if (exists("REPO")) file.path(REPO, "catalogues", "vocabulary", "unit_standard_table.csv") else ""
+    .UNIT_TABLE <<- if (nzchar(f) && file.exists(f)) { x <- read.csv(f, stringsAsFactors = FALSE, fileEncoding = "UTF-8-BOM"); setNames(x$unit_standard, tolower(trimws(x$unit_as_written))) } else character(0)
+  }
+  .UNIT_TABLE
+}
 unit_standard <- function(unit, value = "") {
   s <- tolower(trimws(as.character(unit %||% "")))
   if (!nzchar(s)) return("")
+  tb <- unit_table()
+  if (s %in% names(tb)) return(unname(tb[s]))
+  # 20 Nov 2026 (run 18): money first, and whole words, so that "dh/woman/month" is money, not person-months
+  if (grepl(UNIT_MONEY_RX, s, perl = TRUE) || grepl(CURRENCY_RE, s)) return("currency")
+  if (grepl("\\bm[ae]n ?/ ?months?\\b|\\bm[ae]n-months?\\b|person-months?|person ?/ ?months?", s, perl = TRUE)) return("person-months")
+  head <- trimws(sub("\\s+(of|for|in|per|with|from|to|at|under|across|among|by|on)\\s.*$", "", gsub("\\([^)]*\\)", " ", s)))
+  if (head %in% names(tb)) return(unname(tb[head]))
+  if (nzchar(head)) s <- head
+  # 20 Nov 2026 (run 18, Ethiopia "community /association members"): the last word names what is counted, so members,
+  # owners or farmers of an association are people, not organizations
+  lw <- tail(strsplit(trimws(gsub("[^a-z ]+", " ", s)), "\\s+")[[1]], 1)
+  if (length(lw) && grepl("^(members?|owners?|farmers?|participants?|beneficiar(y|ies)|people|persons?|individuals?|women|men|youths?|staff|workers?|officers?|students?|pupils?|schoolchildren|children|trainees?|employees?|leaders?)$", lw))
+    return("people")
+  # 20 Nov 2026 (run 18): whole words for metres ("piezometers" and "perimeters" were metres), kg per acre is a
+  # yield, kilo watts are kW, and people counted as boys, girls, males, managers or focal points are people
   tab <- list(c("^%|percent|\\bshare\\b|\\brate\\b", "%"), c("kg ?/ ?ha|kg per ha", "kg/ha"),
-    c("tons? ?/ ?ha|t ?/ ?ha|\\bmho\\b", "t/ha"), c("/ ?m3|per m3", "per m3"),
+    c("tons? ?/ ?ha|t ?/ ?ha|\\bmho\\b", "t/ha"), c("kg ?/ ?acre|kg per acre", "kg/acre"), c("/ ?m3|per m3", "per m3"),
     c("\\bha\\b|hectare", "ha"), c("\\bacres?\\b", "acre"), c("\\bkm\\b|kilom", "km"),
-    c("\\bm3\\b|cubic", "m3"), c("\\bml\\b|\\bm\\b|metres|meters|linear", "m"),
-    c("metric ton|\\bmtd?\\b|tonnes?|\\btons?\\b", "t"), c("\\bkg\\b", "kg"), c("\\bkw\\b", "kW"),
+    c("\\bm3\\b|cubic", "m3"), c("\\bml\\b|\\bm\\b|\\b(metres?|meters?)\\b|\\blinear", "m"),
+    c("metric ton|\\bmtd?\\b|tonnes?|\\btons?\\b", "t"), c("\\bkg\\b", "kg"), c("\\bkwp?\\b|kilo ?watts?", "kW"),
     c("client-days|person-days|man-days", "person-days"), c("\\bjobs?\\b|emplois", "jobs"),
     c("household|famil|m.nages", "households"),
     c("cooperative|association|organi[sz]ation|\\bgroups?\\b|committee|institution|sacco|enterprise|\\bsmes?\\b|compan", "organizations"),
     c(paste0("farmer|beneficiar|people|person|individual|participant|member|women|\\bmen\\b|pupil|patient|staff|",
-             "user|student|stakeholder|smallholder|adopter|inhabitant|worker|official|trainee|agricult|producteur|.leveur"), "people"),
+             "user|student|stakeholder|smallholder|adopter|inhabitant|worker|official|trainee|agriculteurs?|agricultrices?|producteur|.leveur|",
+             "\\bboys?\\b|\\bgirls?\\b|\\b(fe)?males?\\b|\\bchildren\\b|\\byouths?\\b|\\bmanagers?\\b|\\bactors?\\b|\\bteachers?\\b|\\bofficers?\\b|",
+             "\\bleaders?\\b|\\bchampions?\\b|\\bvolunteers?\\b|\\bresidents?\\b|\\bherders?\\b|pastoralists?|\\bfishers?\\b|fishermen|",
+             "counsell?ors?|entrepreneurs?|employees?|focal points?|extension agents?|\\bagents?\\b|\\bvisitors?\\b|\\bclients?\\b"), "people"),
     c("livestock|cattle|chick|\\bcows?\\b|animal|\\bheads?\\b", "animals"))
   if (grepl(UNIT_MONEY_RX, s, perl = TRUE) || grepl(CURRENCY_RE, s)) return("currency")
   for (x in tab) if (grepl(x[1], s)) return(x[2])
@@ -856,7 +885,12 @@ text_is_own_deliverable <- function(x) grepl(TEXT_DELIVERABLE_RX, tolower(as.cha
                 onze = 11, douze = 12, quinze = 15, vingt = 20, trente = 30, cent = 100, mille = 1000)
 .num_readings <- function(s) {
   s1 <- gsub("[ '\u00a0\u202f\u2009]", "", s)
-  suppressWarnings(as.numeric(c(gsub(",", "", s1), gsub(",", ".", gsub("\\.", "", s1)), gsub("[.,]", "", s1), sub(",", ".", s1))))
+  # 20 Nov 2026 (run 17): a point or comma is read as a thousands separator only when three digits follow it;
+  # "215.14" was also read as 21514, so a value the model wrote without its decimal point passed the check
+  grp_dot <- !grepl("\\.(?![0-9]{3}(?:[.,]|$))", s1, perl = TRUE)
+  grp_com <- !grepl(",(?![0-9]{3}(?:[.,]|$))", s1, perl = TRUE)
+  suppressWarnings(as.numeric(c(if (grp_com) gsub(",", "", s1) else NA, if (grp_dot) gsub(",", ".", gsub("\\.", "", s1)) else NA,
+                                if (grp_dot && grp_com) gsub("[.,]", "", s1) else NA, sub(",", ".", s1))))
 }
 quote_numbers <- function(quote) {
   q <- tolower(as.character(quote %||% ""))
@@ -889,4 +923,127 @@ value_in_quote <- function(value, quote) {
   if (is.na(v)) return(TRUE)                      # not a number: nothing to check here
   n <- quote_numbers(quote)
   length(n) > 0 && any(abs(n - v) <= 1e-6 * max(1, abs(v)))
+}
+
+# Rules the model does not apply reliably, applied in code (18 Nov 2026). The
+# review of test run 5c found 68 rows that the written criteria exclude. The
+# patterns below are the ones a rule can recognise from the row's own wording;
+# each returns the reason, or "" when the row may stand.
+not_result_by_rule <- function(value, unit_std, text) {
+  x <- tolower(paste(text, collapse = " "))
+  v <- suppressWarnings(as.numeric(value))
+  if (identical(unit_std, "%") && grepl(paste0(
+        "(percent|%)\\s+(higher|larger|above|more|over)\\s+(than\\s+)?(the\\s+)?[a-z -]{0,20}(target|expectations)|",
+        "exceeded\\s+the\\s+[a-z -]{0,25}target[a-z0-9, ]{0,25}\\s+by\\s+[0-9.,]+\\s*(percent|%)|",
+        "completion of [0-9.,]+ ?% of the planned|[0-9.,]+ ?% above the expectations|attendance rate"), x, perl = TRUE))
+    return("a rate against a target, not a result")
+  if (grepl("\\b(met or exceeded|achieved) [0-9]+ of (its|the) [0-9]+\\b|[0-9]+ of its [0-9]+ [a-z ]{0,12}indicators", x, perl = TRUE))
+    return("a count of indicators met, not a result")
+  if (grepl(paste0("investments? mobili[sz]ed|amount mobili[sz]ed|overall amount|total amount of|co-?financ|recurrent expenditures?|",
+                   "(mad|dh|usd|us\\$|kes)\\s*/\\s*(participant|workshop)|unit cost|cost-efficiency|total project budget"), x, perl = TRUE) &&
+      !grepl("income|gain|price|revenue|earn|sales|wage", x))
+    return("money that is not income (budget, cost or co-financing)")
+  if (grepl("\\bwp situation\\b|with[- ]project (situation|scenario)|without[- ]project (situation|scenario)", x, perl = TRUE))
+    return("a figure of the with-project scenario of the economic analysis")
+  if (grepl("attended the retreat|in an event with [0-9]|massive turnout|participants from the team", x, perl = TRUE))
+    return("attendance at a single event")
+  if (grepl(paste0("m&e officers|m&e work streams|officers were fully equipped to enter|consultants were engaged|",
+                   "mobili[sz]ed[^.]{0,90}(executives|technicians)|implemented the [0-9]+ components"), x, perl = TRUE))
+    return("the running of the project (its staff, its monitoring), not a result")
+  ""
+}
+
+# The unit of a results-table row is sometimes printed in the row's label and
+# the table's unit column says something else ("Sorghum (Kg/ha) Percentage"):
+# the label wins.
+unit_from_label <- function(unit_stated, label) {
+  # 20 Nov 2026 (run 17): a unit that is only "Number" (the unit column of World Bank results tables) takes what the
+  # indicator counts: "Number of people supported to cope ..." gives "people" (a unit names what is counted, 19 Nov)
+  # 20 Nov 2026 (run 18, Ethiopia): "Total" is the column heading of a GEF form, not a unit
+  if (grepl("^\\s*(number|no\\.?|nb|#|total|totals)\\s*$", tolower(unit_stated %||% ""))) {
+    m <- regmatches(label, regexpr("\\b(number|no\\.?) of\\s+[^,;:.()|]{1,80}", label, ignore.case = TRUE, perl = TRUE))
+    if (length(m)) {
+      w <- strsplit(trimws(sub("^.*?\\b(number|no\\.?) of\\s+", "", m, ignore.case = TRUE, perl = TRUE)), "\\s+")[[1]]
+      stop <- grepl("^(who|that|which|with|in|on|to|for|from|by|at|of|under|and|or)$", tolower(w)) | grepl("[a-z]{3,}(ed|ing)$", tolower(w))
+      k <- which(stop & seq_along(w) > 1)[1]
+      head <- if (is.na(k)) w[seq_len(min(4, length(w)))] else w[seq_len(k - 1)]
+      if (length(head)) return(paste(head, collapse = " "))
+    }
+    return(unit_stated)
+  }
+  if (!grepl("^\\s*(%|percentage|percent)\\s*$", tolower(unit_stated %||% ""))) return(unit_stated)
+  m <- regmatches(label, regexpr("\\((kg ?/ ?ha|tons? ?/ ?ha|t ?/ ?ha|kg ?/ ?acre|lit(er|re)s?[^)]{0,45})\\)", label, ignore.case = TRUE, perl = TRUE))
+  if (length(m)) gsub("^\\(|\\)$", "", m) else unit_stated
+}
+
+
+# A line of a long list in an annex, printed under a total or sub-total, is not
+# a result of its own: the total (and its sub-totals) are (Lolita, 18 Nov 2026,
+# after test run 8: the 25 cooperatives of an annex table became 25 results).
+# `text` and `page` are the blocks of one document in reading order, the lines
+# of a table block separated by " // ". Returns the list lines, as printed.
+list_lines_under_total <- function(text, page, min_items = 8L, annex_after = 0.3) {
+  if (!length(text)) return(character(0))
+  page <- suppressWarnings(as.integer(page)); ok <- !is.na(page)
+  text <- text[ok]; page <- page[ok]
+  if (!length(text)) return(character(0))
+  head_pg <- page[grepl("^\\s*(annex|annexe|appendix|appendice)\\b", text, ignore.case = TRUE) & page > annex_after * max(page)]
+  if (!length(head_pg)) return(character(0))
+  lines <- unlist(lapply(text[page >= min(head_pg)], function(t) trimws(strsplit(t, " // ", fixed = TRUE)[[1]])))
+  if (!length(lines)) return(character(0))
+  is_total <- grepl("^(grand\\s+)?(sub[- ]?)?total\\b", lines, ignore.case = TRUE)
+  ncell <- lengths(regmatches(lines, gregexpr("(?<![A-Za-z])[0-9][0-9.,]*(?![A-Za-z])", lines, perl = TRUE)))
+  is_item <- !is_total & ncell >= 2 & grepl("[A-Za-z]{3,}", lines)
+  out <- character(0); i <- 1L; n <- length(lines)
+  while (i <= n) {
+    if (!(is_item[i] || is_total[i])) { i <- i + 1L; next }
+    j <- i; while (j < n && (is_item[j + 1L] || is_total[j + 1L])) j <- j + 1L
+    seg <- i:j; tot <- seg[is_total[seg]]; it <- seg[is_item[seg]]
+    if (length(tot) && length(it) >= min_items) out <- c(out, lines[it[it < max(tot)]])
+    i <- j + 1L
+  }
+  unique(out)
+}
+
+# A count of sessions, workshops, trainings, meetings or visits (not of people).
+is_event_count <- function(unit_std, text)
+  unit_std %in% c("", "number") &
+    grepl("workshops?|sessions?|training courses?|trainings?\\b|meetings?|campaigns?|study (trips?|tours?|visits?)|\\bvisits?\\b|\\btrips?\\b|awareness[- ]raising actions?|ateliers?|s[eé]ances?",
+          tolower(text), perl = TRUE)
+
+# The same place under two spellings (Mashare Centre / Mashare Centre of
+# Excellence; Duvoroka / Diworoka) counts once. Returns the number of places.
+# 19 Nov 2026: two spellings of one place (also with the words in another order)
+# 24 Nov 2026 (study of places): "Middle" and "Intermediate Gheris basin", "Ferkla Soufla" and "CT Ferkla Essoufla"
+# are one place each; intermediate is read as middle, essoufla as soufla, and the prefix CT (territorial collectivity)
+# is left out.
+.place_norm <- function(s) {
+  s <- tolower(iconv(s, to = "ASCII//TRANSLIT"))
+  s <- gsub("\\bintermediate\\b", "middle", s)
+  s <- gsub("\\bes+oufla\\b", "soufla", s)
+  gsub("^\\s*(c\\.?\\s?t\\.?|ct)\\s+(of\\s+)?", "", s)
+}
+same_place <- function(a, b) {
+  key <- function(s) gsub("[^a-z0-9]+", "", .place_norm(s))
+  words <- function(s) { w <- strsplit(gsub("[^a-z0-9]+", " ", .place_norm(s)), " ")[[1]]; unique(w[nchar(w) >= 3]) }
+  x <- key(a); y <- key(b)
+  if (is.na(x) || is.na(y) || !nzchar(x) || !nzchar(y)) return(FALSE)
+  if (x == y) return(TRUE)
+  tok <- function(s) strsplit(gsub("[^a-z0-9]+", " ", .place_norm(s)), " ")[[1]]
+  DIRW <- c("north", "south", "east", "west", "northern", "southern", "eastern", "western", "upper", "lower", "central", "middle", "new", "old",
+            "i", "ii", "iii", "iv", "1", "2", "3", "4", "soufla", "oulia")
+  if (length(setdiff(union(intersect(tok(a), DIRW), intersect(tok(b), DIRW)), intersect(tok(a), tok(b))))) return(FALSE)   # Kavango East is not Kavango West
+  la <- nchar(x); lb <- nchar(y)
+  if (min(la, lb) >= 6 && (grepl(x, y, fixed = TRUE) || grepl(y, x, fixed = TRUE))) return(TRUE)
+  if (min(la, lb) >= 7 && utils::adist(x, y) <= 2) return(TRUE)
+  wa <- words(a); wb <- words(b)
+  s <- if (length(wa) <= length(wb)) wa else wb; l <- if (length(wa) <= length(wb)) wb else wa
+  length(s) >= 2 && all(s %in% l)
+}
+n_distinct_places <- function(names) {
+  x <- unique(names[!is.na(names) & nzchar(trimws(names))])
+  if (length(x) < 2) return(length(x))
+  grp <- seq_along(x)
+  for (a in seq_along(x)) for (b in seq_along(x)) if (b > a && same_place(x[a], x[b])) grp[grp == grp[b]] <- grp[a]
+  length(unique(grp))
 }
