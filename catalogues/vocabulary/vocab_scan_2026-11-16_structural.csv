@@ -1,0 +1,428 @@
+﻿doc,source,gap
+D014,afdb,"Fisheries stock and catch indicators (catch per unit effort in tons/boat/day, total fish landed, catch of non-target species) have no result_metric home"
+D014,afdb,"Governance and policy results (harmonized fisheries legislation, bilateral fisheries agreement, transboundary basin organisation LEABO, SOPs adopted) have no metric"
+D014,afdb,"Reduction of illegal fishing effort (fishers, boats, illegal gears removed) is a result with no home"
+D014,afdb,"Beneficiaries who are government officers, technical experts and enumerators trained, and indirect beneficiaries that are institutions (NaFIRRI, SENADEP)"
+D014,afdb,AfDB 'Core Sector Indicator (Yes/No)' flag on each indicator has no field
+D014,afdb,The same financing figures are labelled US$ on page 3 and UA on page 28; a single currency field cannot record the conflict
+D034,gcf,Two parallel indicator sets (project logframe and GCF indicators) not integrated; the template has no way to record which framework an indicator belongs to
+D034,gcf,"Disbursement reported only as rates per instrument (87.5% loan / 80% grant / 35% GCF), not amounts"
+D034,gcf,"Maladaptation risk reported as a finding: groundwater overexploitation and date-palm area expanding beyond the 15,000 ha aquifer-contract limit; no result field for a risk or a limit exceeded"
+D034,gcf,"Evaluation-criteria judgements (relevance, effectiveness, efficiency, impact, sustainability) have no field"
+D034,gcf,Beneficiaries defined by land-tenure status (rights holders on collective land) have no beneficiary type
+D054,gef,"Land tenure results (hectares of use rights registered, producers with use rights recorded, land conflicts resolved, land bureaus equipped) have no result_metric home"
+D054,gef,Tripartite land-for-investment agreements (investor/commune/community) are neither a funding mechanism nor a result on the lists
+D054,gef,"Private capital mobilised (FCFA 18 billion from investors, matching-grant contributions) is reported as a result; no field for leveraged co-investment"
+D054,gef,"Split rating before and after restructuring, with original vs formally revised targets; template has no revised-target field"
+D054,gef,"Economic analysis results (ERR, NPV) have no field"
+D054,gef,Filed as GEF Terminal Evaluation but the document is a World Bank ICR
+D013,afdb,Production volume indicators (tonnes of rice and of market-garden produce) have no metric
+D013,afdb,"Target attainment status ('On track', 'Objective not achieved', '% progress towards target') is not a direction of change and has no field"
+D013,afdb,"Land tenure secured (number of secure sites, plots allocated to women) has no metric"
+D013,afdb,"Local institutions created (management committees, conflict management committees, economic interest groups) have no metric"
+D013,afdb,"Inputs and equipment distributed (tonnes of basic/certified seed, post-harvest machines supplied to POs) have no metric"
+D013,afdb,Economic rate of return and NPV at appraisal vs completion have no place
+D013,afdb,"Unforeseen or additional outcomes table (type, positive/negative, impact level) has no dedicated field"
+D033,gcf,Grievance/complaint handled by an independent redress mechanism (IRM complaint and mediation) has no field
+D033,gcf,Change of delivery modality (PPP dropped for public procurement) has no field
+D033,gcf,Cost per direct beneficiary (EUR 91) and co-financing ratio (5.74) have no place
+D033,gcf,Split of results by financier (GCF-funded transfer pipe vs non-GCF distribution pipelines) has no field
+D033,gcf,Aquifer depletion / groundwater conservation as a result has no metric
+D033,gcf,Results-framework rows whose current value is 0 because activities had not started: no way to mark 'not yet measured'
+D053,gef,"Delivery mechanisms as results: champs-école (CEP/CEAP) and Clubs Dimitra created, and the share that actually function (21%), have no metric"
+D053,gef,Adoption of practices/varieties by beneficiaries (% adopted) has no metric
+D053,gef,"Policy mainstreaming outcomes (% of projects integrating ACC in their budget, plans d'action of OP) have no metric"
+D053,gef,"Climate information services reach (SMS, radio, GTP locaux) has no metric"
+D053,gef,Dietary diversity / nutrition outcome has no metric
+D053,gef,Co-financing materialised at mid-term vs confirmed at approval has no field
+D053,gef,GEF 6-point progress rating (HS..HU) per outcome has no field
+D073,worldbank,"One report covers an original project and an additional financing with separate IDs, dates and amounts"
+D073,worldbank,"Conservation trust fund endowment (capital disbursed, funds leveraged from KfW) has no metric or funding field"
+D073,worldbank,Deforestation rate inside vs outside project area has no metric
+D073,worldbank,Threatened species under conservation measures has no metric
+D073,worldbank,"Yes/No compliance indicators (reports on schedule, ESMF implemented) have no metric"
+D073,worldbank,Cash-for-work contracts with the forestry administration for planting and surveillance (80% of GEF funds in AF) have no place
+D073,worldbank,"Original, formally revised and actual targets: the revised target has no field"
+D093,worldbank,"Commercialization (proportion of production sold, real revenue from sales) has no metric"
+D093,worldbank,Adoption of improved technologies/practices (clients who adopted) has no metric
+D093,worldbank,Dietary diversity and nutrition outcomes have no metric
+D093,worldbank,Treatment vs control comparison (AGP vs non-AGP woredas) and statistical significance have no field
+D093,worldbank,"Parallel financing outside the project budget (USAID US$60 million, Canada CDSF) has no place"
+D093,worldbank,Grievance redress and compensation of project-affected persons indicators have no metric
+D093,worldbank,Jobs by type (temporary/seasonal vs permanent) and by women/youth have no split field
+D093,worldbank,"Technologies generated/promoted by type (climate-smart, nutrition, gender-sensitive) have no metric"
+D001,af,"Evaluation performance ratings per criterion (e.g. 'Overall effectiveness rating: Moderately satisfactory', 'Rating: Moderately likely')"
+D001,af,"Target achievement status per indicator ('Target partially achieved', 'This target can be considered as achieved')"
+D001,af,Original vs revised indicators and targets after the MTR (p38) - no place to record that a target was revised
+D001,af,Revised budget column ('Revised budget (as per March 2018 revision)') alongside planned and expenditures
+D001,af,No-cost extensions ('two no-cost extensions for a total of 20 months')
+D001,af,"Conflicting total budget figures in the same document (USD 4,705,000 on p12 vs USD 5,104,925 on p167)"
+D001,af,Theory of Change 'intermediate states' between outcomes and impact
+D002,af,"Evaluation performance ratings on 6-point/4-point scales (relevance, effectiveness, sustainability, 'Overall impact Minimal') have no field"
+D002,af,"Household energy results (energy-efficient stoves, solar panels distributed) fit no subsector or metric"
+D002,af,Food security measured as months per year covered by own production has no metric
+D002,af,Target-versus-achievement status ('fell short of the 4.3 million m3 target') has no field separate from direction
+D003,af,"Target achievement as a share of end-of-programme target (e.g. 'average overall achievement of 60%', '(Over Achieved)') has no field distinct from result_direction"
+D003,af,Carbon credit payments to communities from mangrove protection reported as an impact; no place for project-generated revenue streams
+D003,af,Adaptive management changes to design (switch from water pans to 'adaptation village concept') have no field
+D003,af,"Assessment of the M&E system itself (no M&E personnel, no harmonised baseline, missing gender indicators) has no field"
+D003,af,'increase in land value' reported as an impact with no matching metric
+D004,af,"Leverage/co-financed achievements reported separately from project achievements (""PACCZO: 60 seguias ... Leverage effect: 35 seguias"")"
+D004,af,Performance rate (% of target achieved) and 'to be completed' columns per indicator
+D004,af,"Overall performance ratings (""Project Performance Rating: moderately satisfactory"", partner performance rating)"
+D004,af,Grievance management system and environmental and social monitoring
+D004,af,Revisions of the logical framework and reworded indicators (initial vs revised indicator)
+D004,af,In-kind human and material contributions of partners not accounted for in budget
+D005,af,"Evaluation ratings on a 6-point scale (Highly Satisfactory ... Highly Unsatisfactory) for relevance, effectiveness, efficiency, sustainability (p90)"
+D005,af,Implementing Entity management fee (8.5%) reported as a budget line (p9)
+D005,af,Co-financing split into 'Investment Mobilized' vs 'Recurrent expenditure' (p58)
+D005,af,Target revisions during implementation (50 to 30 to 12 dams/dugouts) with reasons (p72)
+D005,af,"Functionality/failure of built assets after construction (breached dams, non-operational boreholes) and climate-event damage during the project (p72, p87)"
+D006,af,"Performance ratings on a six-point scale (Highly satisfactory ... Highly unsatisfactory) per outcome, sustainability risk and M&E; no list holds a rating"
+D006,af,"Co-financing contributed in kind by NIE, EE and Facilitating Agencies, reported in rand and as % of contracted budget"
+D006,af,"Settlement/household adaptation assets outside agriculture (houses with improved insulation, compost toilets, domestic rainwater tanks)"
+D006,af,"Results about the finance delivery mechanism itself (enhanced direct access methodology, grantee capacity, governance layers) rather than about farmers"
+D006,af,"Expenditure per component and per year against budget (to Y4/Y5), not just total budget and disbursement"
+D007,af,"Physical (activity completion) rate, financial implementation rate and 'efficiency index' per year (p43)"
+D007,af,"Achievement scores per indicator (VH/H/M-L/NP) and criterion ratings ('Rating: Satisfactory') (p27, p43)"
+D007,af,"Co-financing execution rate per funder (AF 99%, Government 0.3%, UNDP 138%) (p39)"
+D007,af,"Planned activities not carried out (microcredit, cereal banks, fattening in Mopti) because of insecurity: a non-delivery result with no clear home (p43)"
+D007,af,"Revised results framework: indicators reformulated in 2017, original vs revised targets (p25)"
+D008,af,"Resettlement of households from high-risk zones into a model green village (housing, cowsheds, biogas) has no result_metric or GESI_approaches home"
+D008,af,"Credit disbursed to beneficiaries through SACCOs (1,082,000,000, currency not stated) has no result_metric"
+D008,af,Functionality of outputs after construction (biogas built but 'not functioning') cannot be recorded; result_direction only covers change direction
+D008,af,Budget table reports planned disbursement vs disbursed per tranche with execution rate; budget_basis has no disbursement label
+D008,af,"Communication/knowledge products (30 media products, site visits by 2,000 people) have no metric"
+D008,af,"Readiness support outputs (Environment and Social Safeguards policy, online grievance mechanism) have no home"
+D009,afdb,"Quantities of inputs procured and distributed (tonnes of seed, fertiliser, litres of pesticide) are the bulk of output indicators and have no metric"
+D009,afdb,"Policy and regulatory reforms (policy letter updated, seed policy, regulations disseminated) counted as results with no metric"
+D009,afdb,"Environmental and social safeguard compliance indicators (E&S reports, audits, complaint committees) have no place"
+D009,afdb,Climate shocks experienced during implementation (drought and flooding pockets) reported as unanticipated negative outcomes; no field for shocks
+D009,afdb,Progress-towards-target percentages and status labels ('On track with corrective measures') reported for every indicator
+D010,afdb,"Performance ratings (Notation 1-4) for relevance, effectiveness, efficiency, borrower and Bank performance"
+D010,afdb,Lessons-learned tables with a 'Public cible' audience column
+D010,afdb,"Unintended or additional effects table (type, positive/negative, impact on project)"
+D010,afdb,Results imputed from studies of similar projects rather than measured on this project
+D010,afdb,"Counterpart/government contribution planned but not paid (600,000 planned, 0% committed)"
+D010,afdb,Commitment rate (Montant engagé) distinct from approved and disbursed amounts
+D011,afdb,"Bank/IPR-style performance ratings (relevance, effectiveness, efficiency, sustainability scored 1-4) have no list"
+D011,afdb,Timeliness ratio (planned vs actual implementation time) and project extensions have no place
+D011,afdb,"Commitment rate vs disbursement rate (94.20% committed, 95.41% disbursed) - finance_reporting_status has no 'committed' category"
+D011,afdb,Economic Rate of Return (appraisal vs completion) has no place
+D011,afdb,"Shock affecting results (climate change-induced flooding, 80,000 ha submerged; armyworm destruction) has no field"
+D011,afdb,Food coverage expressed as people/households whose annual food needs are met - no metric for food security coverage
+D011,afdb,Core Sector Indicator (Yes/No) flag on each indicator has no place
+D011,afdb,"Environmental and social safeguard compliance (Pest Management Plan budget mobilised 7%, E&S reports submitted 4 of 7) has no place"
+D012,afdb,Food security outcome (% households above food security threshold) has no result_metric
+D012,afdb,Access to water measured as distance to nearest water point has no result_metric
+D012,afdb,Progress-towards-target percentage (% realized) and 'Core sector indicator (Yes/No)' flag have no field
+D012,afdb,Government counterpart funding exceeding budget (161%) - no field for counterpart share or over-disbursement
+D012,afdb,Bank and Borrower performance ratings (1-4 scale) have no field
+D021,afdb,Policy-matrix reform measures with an implementation rate ('33 measures ... implemented at a rate of over 87%')
+D021,afdb,Binary YES/No policy-action indicators with no quantity
+D021,afdb,Progress towards target (%) per indicator and 'Completed/On track' status
+D021,afdb,"Performance ratings (1-4) per criterion (relevance, effectiveness, efficiency, sustainability, Bank and Borrower performance)"
+D021,afdb,Economic rate of return at approval/completion (N/A for budget support)
+D021,afdb,Environmental and social category ('category 3')
+D021,afdb,"National price and trade measures (import duty suspension, target price, storage premium) as programme content"
+D021,afdb,Disbursement and commitment rates and cancelled loan amounts
+D022,afdb,"Project-preparation / feasibility-study projects: results are studies, designs and tender documents, with no beneficiary-level outcomes; no metric for 'studies/designs completed'"
+D022,afdb,"Investment mobilised / leveraged finance (Increased investments in climate change adaptation, EUR) has no metric"
+D022,afdb,Cancelled / undisbursed amounts and percentage disbursed have no field beyond finance_reporting_status
+D022,afdb,"Performance ratings on 4-point scale (relevance, DO rating, Bank and Borrower performance) have no field"
+D023,afdb,"Performance ratings on evaluation criteria (relevance, efficiency, sustainability rated satisfactory/unsatisfactory) have no field"
+D023,afdb,'output execution ratio' (68%) and delivery timeliness as portfolio performance measures have no home
+D023,afdb,Economic internal rate of return (EIRR) reported as an efficiency result; no field for economic/financial analysis
+D023,afdb,Lessons learned (five key lessons) have no field
+D023,afdb,Cost overruns and implementation delays reported with no field
+D024,afdb,"Sector is water supply and sanitation (WASH), not agriculture; subsector list has no place for it"
+D024,afdb,Commitment status vs disbursement status vs undisbursed/cancelled amounts (several financial states beyond budget_basis)
+D024,afdb,"Timeliness ratio of planned to actual implementation time and performance ratings (relevance, effectiveness, efficiency, borrower and Bank performance)"
+D024,afdb,Progress towards target (%) per indicator and 'Core Sector Indicator (Yes/No)'
+D024,afdb,Unjustified special account advances to be refunded
+D024,afdb,Somaliland as a sub-national self-declared entity reported under country Somalia
+D025,afdb,Input distribution volumes (metric tonnes of seed and fertilizer delivered) are the main reported results; no option for inputs distributed (p4-5)
+D025,afdb,"AfDB PCR 1-4 ratings by dimension (relevance, effectiveness, efficiency, sustainability) and overall completion rating (p14)"
+D025,afdb,Ratio of planned to actual implementation time (1.3 vs 2.3 years) as an efficiency measure (p8-9)
+D025,afdb,Commitment status and disbursement rate at completion (98.99%) (p1)
+D025,afdb,"Climate shocks during implementation (Cyclone Freddy, El Nino) explaining shortfalls (p3-4)"
+D025,afdb,Emergency/crisis-response framing (food price shock) distinct from climate adaptation (p2)
+D026,afdb,Economic internal rate of return (EIRR 12 to 17.9%) and cost-benefit analysis
+D026,afdb,Physical completion rate (93%/97%) and commitment/disbursement rates as performance measures
+D026,afdb,Loan amount cancelled (UA 7.25 m) and net loan after cancellation
+D026,afdb,"Performance ratings on a 1-4 scale for relevance, effectiveness, efficiency, sustainability, Bank performance"
+D026,afdb,"Environmental and social safeguard performance (Category 2, ESMP, soil and water quality monitoring)"
+D026,afdb,"Progress-toward-target % per indicator alongside baseline, most recent value and end target"
+D027,afdb,"Economic rate of return at appraisal vs at completion (TRIE 19.4% -> 22.8%) and return ratio '1 UC investi a permis de gagner 8 UC' (p13, p14)"
+D027,afdb,"Disbursement, commitment and physical execution rates by component (p10, p13)"
+D027,afdb,"Performance ratings (Notation 1-4) per criterion and stakeholder (p10, p13, p17)"
+D027,afdb,'Indicateur sectoriel de base (Oui/Non)' flag on each indicator (p4)
+D027,afdb,"Additional production in tonnes (131 643 t maize, 190 840 t rice) has no metric (p3)"
+D027,afdb,Government purchase of 72 000 t of maize from beneficiaries at 1 700 BIF/kg: market offtake result (p3)
+D027,afdb,"Beneficiary cost-share of inputs (60%) and seed repayment revolving fund ('fonds spécial') (p14, p19)"
+D028,afdb,"Land distribution and tenure securing (land allocated to landless households, provisional operating permits pending title deeds) is the project's core mechanism but has no result_metric"
+D028,afdb,Project Affected Persons excluded from land distribution and absence of a Resettlement Action Plan (safeguards compliance) have no place
+D028,afdb,"Economic rate of return / IRR at approval vs completion (19%, 17.24%) has no field"
+D028,afdb,"Counterpart contribution mobilisation (government share 0% committed in one table, 92% disbursed in another) and cancelled loan amounts have no place beyond budget_basis"
+D028,afdb,"Ratings by criterion (relevance, effectiveness, efficiency, DO rating) have no place"
+D028,afdb,Water user federation fee collection rate (~40%) as a sustainability indicator has no home
+D028,afdb,"Unforeseen outcomes table with positive/negative impact (land speculation, increased labour costs) has no separate place"
+D029,gcf,Direct vs indirect beneficiaries reported side by side for each grant window; no metric or field for indirect beneficiaries
+D029,gcf,"Results reported per GCF investment window (Climate Resilient Agriculture, Climate Proof Infrastructure, Ecosystem Based Adaptation) of a sub-grant facility; no place for sub-project/window breakdown"
+D029,gcf,Enhanced Direct Access modality (grants to CBOs without intermediary NGOs) has no place in funding_mechanism or actor lists
+D029,gcf,"Expenditure rates by component (83.9%, 38%, 28.3%, 47%) reported; finance by component has no field"
+D029,gcf,Absence of baseline noted by evaluator ('no proper baseline established at project design stage'); no field for evidence quality caveats
+D029,gcf,"Beneficiary perceptions of climate change (higher temperatures, erratic rainfall) and human-wildlife conflict reported as context/results with no home"
+D029,gcf,Overall implementation rating 'Successful' has no field
+D030,gcf,"Water supply and sanitation results (people with year-round safe water access, faecal sludge volume, latrines) have no subsector or metric home"
+D030,gcf,Performance against mid-term targets (target vs achieved at mid-term) and percentage of assets built vs planned
+D030,gcf,"Evaluator's recommended new indicators (suggested, not reported results)"
+D030,gcf,Two parallel logical frameworks (GCF and KfW) with different indicator wording
+D030,gcf,Institutional/policy coherence scored on an ordinal 'Extent 1-3' scale
+D030,gcf,"Land acquisition, compensation and grave relocation (E&S safeguards)"
+D030,gcf,Budget reallocation between budget lines and expenditure-to-date per component
+D031,gcf,"Budget absorption rate by year (budget vs expenditure, 26.2%) - no field for annual absorption/burn rate"
+D031,gcf,Six-point evaluation ratings (highly unsatisfactory to highly satisfactory) per criterion have no place
+D031,gcf,Recommendations (e.g. no-cost extension) have no field
+D031,gcf,"Micro-crop insurance scheme piloted, payouts in kind (750 kg maize per household) and Irrevocable Purchase Order - insurance as a project activity/result has no metric"
+D031,gcf,Indirect beneficiaries computed with a dependants multiplier ('ratio of 1 to 100 persons') - no field for how beneficiary counts are derived
+D031,gcf,Awareness reach as share of population (over 15% of 336 628) - no metric for awareness/communication reach
+D031,gcf,Gender action plan implementation rate ('at 50% progressing') has no place
+D031,gcf,GCF mitigation core indicators reported as 'Not applicable' - no way to record indicators formally not applicable
+D032,gcf,"Sub-grant facility: 31 community sub-projects with their own budgets, expenditure, region, window and absorption capacity - no place for sub-project level records"
+D032,gcf,Delivery modality 'Enhanced Direct Access' / Accredited Entity vs Executing Entity roles have no field
+D032,gcf,"Cost savings (diesel replaced by solar pumping, N$/USD per year) have no result_metric"
+D032,gcf,Renewable energy capacity (kW solar plants) has no result_metric
+D032,gcf,"Indirect beneficiaries reported separately from direct, with no option of their own"
+D032,gcf,Beneficiaries as % of national population (GCF Core Indicator 3)
+D032,gcf,GCF size category (Micro) and achievement colour rating (Green/Yellow/Red)
+D041,gef,"Ratings per criterion (e.g. 'Targeting and Outreach Rating: 4', 'Fiduciary Aspects Rating: 4 (previous 4)')"
+D041,gef,"Agreed actions with responsibility, deadline and status"
+D041,gef,Data-quality caveat on outreach figures ('the project may double count the beneficiaries')
+D041,gef,"Co-financing committed at design vs documented ('USD 45 million at project design, but only a limited amount has currently been documented')"
+D041,gef,Project suspension and proposed extension ('on hold from August 2019 to July 2020'; 12-month extension request)
+D041,gef,Disbursement rate and liquidity ('IFAD has disbursed 32% of the Grant')
+D041,gef,Proposed revision of indicator targets at MTR
+D041,gef,"Planned future assessments (LDSF, Ex-Act) not yet done - no field for a result that is planned but not yet measured"
+D042,gef,"Document is urban infrastructure and energy, not agriculture; no subsector option and most beneficiary lists do not apply (screening flag needed)"
+D042,gef,"Energy results (peak load reduction MW, energy savings MWh, CFLs installed) have no metric"
+D042,gef,"People protected against flooding and people with access to all-season roads, water or electricity have no metric"
+D042,gef,Negative externalities (land and housing price increases) and resettlement/project-affected people have no field
+D042,gef,Additional financing tranches (original grant plus two additional grants) have no place in budget_basis
+D043,gef,"Evaluation criterion ratings ('La notation sur la pertinence est: satisfaisant', M&E 'modérément insatisfaisant') have no field"
+D043,gef,"Co-financing promised versus realised (in kind vs cash, at approval vs at terminal evaluation) cannot be captured by budget_basis plus funding_mechanism"
+D043,gef,Environmental and social safeguards / FPIC compliance findings have no field
+D043,gef,"Policy and planning outputs (Charte des oasis durables, PIGD integrated into communal action plans PAC) have no metric"
+D043,gef,"Customary water rights (ayants droit, nouba) as the basis of benefit distribution have no field"
+D043,gef,No-cost extensions ('trois prorogations sans frais') and implementation delays have no field
+D044,gef,"Urban context: city-level resilience, social housing, eco-districts, waste-to-biogas; template assumes rural agriculture"
+D044,gef,"Traffic-light progress ratings, six-level satisfactory ratings and sustainability likelihood ratings per activity"
+D044,gef,Evaluator's critique of the project's gender approach (gender targeting vs mainstreaming) has no place beyond a list of approaches
+D044,gef,Co-financing dominated by the city's own budget ($123m of $132m) with GEF grant a small share
+D044,gef,Budget escalation of a component (R80m to R140-150m) reported in interviews
+D044,gef,"Institutional/policy outcome indicators (strategy adopted, GIS platform users, lessons reflected in city budget)"
+D045,gef,"World Bank ISR ratings (PDO, Implementation Progress, Overall Risk) and risk-category ratings (p1, p3)"
+D045,gef,Indicators typed as 'Corporate' vs 'Custom' (p4)
+D045,gef,Financing split across several IDA credits and GEF trust funds (TF) with original/revised/cancelled/disbursed per instrument (p8)
+D045,gef,"Institutional and policy results (state agencies established by law, EIA guidelines, Green Bond issuance) have no metric home (p2, p6-8)"
+D045,gef,"Security incident (kidnapped contractors) and safeguards response (ESIRT, Stop Work Order) (p2)"
+D046,gef,"Beneficiary perception survey results (% of respondents reporting benefits, awareness, gender measures) rather than measured outcomes"
+D046,gef,GEF core indicators reported as tick boxes (true/false) and zeros that may mean 'not reported'
+D046,gef,"Co-financing anticipated at CEO endorsement vs materialized at MTR and TE, by source and type"
+D046,gef,"Budget breakdown by expenditure category (capital expenditure, short- and long-term technical assistance, operating costs)"
+D046,gef,Environmental and social safeguards risk classification (Low at MTR and TE)
+D046,gef,"Profile of respondents by education (Mahadra, primary, secondary)"
+D047,gef,"Economic and financial analysis: ERR ex-ante 17% vs ex-post 29%, ENPV, FNPV, FBCR, return to labour (US$/day) per activity model (p20, p43)"
+D047,gef,Cost per direct beneficiary (US$146) (p20)
+D047,gef,"Outcome, efficacy, efficiency and M&E ratings (High, Substantial, Satisfactory) (p20, p23)"
+D047,gef,"Carbon finance milestones: Emission Reduction Program Document, ERPA signed after closing (p20, p28)"
+D047,gef,Restructurings and reallocations between components; appraisal vs actual cost per component (p13)
+D047,gef,Baseline and MTR values per indicator alongside target and actual (p15)
+D048,gef,"Renewable energy results (households using improved cookstoves, bamboo gasification power plant, bamboo charcoal) have no result_metric and no subsector_type"
+D048,gef,"Conservation agreements signed with community forest management groups (VOI, transfert de gestion) have no metric"
+D048,gef,Mid-term target alongside end-of-project target (Objectif à moyen terme vs Cible de fin de projet) has no field; results can be 'ND' (not determined) with no coding for 'not yet measured'
+D048,gef,Physical vs financial completion rates by component (réalisations techniques % vs dépenses %) have no place
+D048,gef,Communal development plans (PCD) updated to integrate biodiversity and SLM: planning instruments produced have no metric
+D048,gef,Number of sex-sensitive monitoring systems and networks supporting a value chain have no metric
+D049,gef,"Composite resilience score (SHARP, out of 20, overall and for female-headed households) has no metric or unit"
+D049,gef,Indicators are numbered against the GEF AMAT tracking tool (Indicateur 4/7/9 de l'AMAT); no field for donor standard-indicator codes
+D049,gef,"Activity implementation status (En instruction / En cours d'exécution / Finalisées) and technical execution rates (taux d'amorce 55%, taux d'achèvement 11%) have no place"
+D049,gef,"Annual budget execution rates (4%, 14%, 41%, 108%) and a revised budget by account line; no field for budget revisions or execution rates"
+D049,gef,"Free, prior and informed consent (CLIP) process with Batwa indigenous peoples has no place in GESI_approaches"
+D049,gef,Evaluator's proposed reformulation of the theory of change and indicators (Annexe C) has no place
+D050,gef,"Co-financing table with type (in-kind, loans, grant), 'Investment mobilized' vs 'Recurrent expenditures', anticipated vs materialized"
+D050,gef,"Targets at several stages (Expected at PIF, Expected at CEO Endorsement, Achieved at MTR, Achieved at TE) as separate columns"
+D050,gef,"Overall implementation and safeguard ratings (moderately satisfactory, Substantial risk)"
+D050,gef,GEF financing nested within a larger World Bank operation; results not separable by financier
+D050,gef,Number of community committees/management plans established and implemented
+D050,gef,Knowledge-sharing events and participation in global forums (FOLUR)
+D051,gef,"Policy/planning outputs (26 studies, five SIMPs, municipal action plans PACs integrating SIMP actions, Sustainable Oasis Charter) have no result_metric"
+D051,gef,"Climate information/early-warning infrastructure (measuring stations, flood warning stations, piezometers, climatological stations) has no metric"
+D051,gef,Customary water rights (khettara water shares measured in 'nouba' of 12 hours) - no place for customary tenure/water-right arrangements
+D051,gef,"M&E quality findings (no baselines, indicators without calculation method) - no field for reliability of the results framework"
+D051,gef,Co-financing materialized vs planned (160.63% of initial planning) - no field for co-financing realisation
+D051,gef,OECD-DAC gender policy marker classification has no field
+D051,gef,Budget reallocation between components (original vs revised budget by component) has no place
+D052,gef,Progress-towards-target status (On track / At risk / Not on track) and six-point ratings (HS..HU) have no field
+D052,gef,Co-financing materialised vs confirmed at CEO endorsement (cash vs in-kind) - only partially representable by budget_basis
+D052,gef,"Implementation modality (FAO OPIM, executing vs GEF agency roles) has no field"
+D052,gef,MTR recommendations to revise indicator definitions and targets (e.g. persons per household 8 vs 6) have no field
+D052,gef,"Planning/knowledge outputs (aquifer atlases, groundwater action plans, water management plans, knowledge syntheses) have no result_metric"
+D061,worldbank,"Economic and financial analysis results (EIRR 19.1%, NPV USD 1.3 million, benefit-cost ratios per activity)"
+D061,worldbank,Efficacy/efficiency ratings ('Rating: Substantial')
+D061,worldbank,"Target revised at restructuring ('adjusted from 205,000 to 120,000 tons') - appraisal vs revised vs actual target columns"
+D061,worldbank,"Project extensions ('extended to December 31, 2023 after three extensions')"
+D061,worldbank,"Cash transfer value per beneficiary ('XOF 85,000 (US$ 140)')"
+D061,worldbank,Contingent Emergency Response Component (not activated)
+D061,worldbank,Location types like 'rice and horticultural perimeters' and 'urban and peri-urban areas' have no clear location_type option (site or other)
+D062,worldbank,"Institutional results (functional land management instruments, local water management bodies, WUAs established, knowledge groups, solutions documented) have no metric"
+D062,worldbank,"Crop intensity (percent, cropping cycles per year) has no metric"
+D062,worldbank,Results-framework indicators carried at 0 with 'No retrofitting of CRI' (corporate indicators not measured) have no way to be coded as not measured
+D062,worldbank,"Fragility/conflict context (coups, suspensions of disbursements) affecting results has no field"
+D062,worldbank,Parallel co-financing outside the project accounts (AECID) has no place in budget_basis
+D063,worldbank,"Achievement against target as a percentage ('Achieve-ment (%)', 'Overachieved', 'Substantially achieved') has no field distinct from result_direction"
+D063,worldbank,"Overall outcome, Bank performance and M&E quality ratings ('Moderately Satisfactory', 'Modest') have no field"
+D063,worldbank,"Economic and financial analysis (FRR, FNPV, ERR, sensitivity to drought every third year) has no field"
+D063,worldbank,"Restructuring history (change in PDO, results framework, reallocation) and additional financing / CERC activation have no field"
+D063,worldbank,Misappropriation of grant funds (102 subprojects) as a fiduciary finding has no field
+D063,worldbank,"Beneficiary cost-sharing (80:20 matching grants, 40 percent beneficiary contribution) not capturable with funding_mechanism alone"
+D063,worldbank,"Measurement problems flagged by the document itself (overestimated baseline, wrong unit of measure in results framework) have no field"
+D064,worldbank,"Economic analysis results (EIRR, NPV, with and without environmental benefits) and cost per beneficiary"
+D064,worldbank,"Ratings (outcome, relevance, efficacy, efficiency, Bank performance, M&E quality, risk to development outcome)"
+D064,worldbank,"Financing split by source with original, revised and actual columns, including participating financial institutions and local beneficiaries"
+D064,worldbank,Response time to crisis (weeks) as a PDO indicator: crisis-response capacity has no metric
+D064,worldbank,Beneficiary satisfaction rate as outcome indicator
+D064,worldbank,"Grievance redress mechanism and safeguards (complaints registered, GBV/SEA incidents)"
+D064,worldbank,Contingency Emergency Response Component (CERC) and disbursement suspension under de facto government policy
+D065,worldbank,"Social cohesion / conflict prevention between returnees and hosts is a project objective and reported result; no list covers it (p9, p12)"
+D065,worldbank,"Non-agricultural livelihoods (vocational trades, shops, bakeries, metalworks) are a large share of activities with no subsector home (p11)"
+D065,worldbank,"Business model of sub-grants (individual, community-administered, association-led) reported as a key finding (p15-16)"
+D065,worldbank,"World Bank ratings: Outcome, Bank Performance, M&E Quality, and DO/IP ratings per ISR (p6)"
+D065,worldbank,"Data sheet states 'Emergency Recovery Loan' while the title page says small grant: inconsistent instrument in the source (p1, p5)"
+D066,worldbank,"Environmental water-quality results (fecal/total coliforms, BOD5, COD, suspended solids, seawater transparency) against national and EU standards"
+D066,worldbank,"Economic analysis: ERR/NPV, willingness-to-pay valuation, real-estate value gains, economic value of reused water per m3"
+D066,worldbank,"Split outcome rating weighted by share disbursed before/after each PDO change; four restructurings with revised PDO, targets and baselines"
+D066,worldbank,"Institutional strengthening of a utility (joint SONEDE-ONAS billing system, SCADA, GIS) as a reported outcome"
+D066,worldbank,"Non-agricultural beneficiaries and benefits (beach bathing authorisation, tourism days, recreation)"
+D067,worldbank,"Economic analysis: ex-ante vs ex-post ERR (16.4% -> 26.8%), ENPV, BCR, switching values, with and without carbon value (p19, p53)"
+D067,worldbank,Cost per beneficiary household (US$280.27) (p19)
+D067,worldbank,"Relevance, efficacy, efficiency and outcome ratings (p18, p19)"
+D067,worldbank,"Private finance mobilised through beneficiary co-payment ($11.9m e-voucher, $8.1m matching grants) (p20)"
+D067,worldbank,Target revisions and unit-of-measure corrections during restructuring (p13)
+D067,worldbank,Comparison of beneficiary yields with African regional averages (p15)
+D067,worldbank,"Programme participation funnel (enrolled / ordered / redeemed vouchers; cohort drop-out) (p33, p62)"
+D068,worldbank,"Hydropower rehabilitation results (MW capacity rehabilitated at Kainji and Jebba; incremental electricity 796,977 MWh/year) have no result_metric and no subsector"
+D068,worldbank,"Regional water governance results (legal instruments adopted, % of SDAP activities implemented, % of water resources database publicly available) have no metric"
+D068,worldbank,"Economic analysis (EIRR 27.6% vs PAD 51%, NPV at 5% and 8%) has no field"
+D068,worldbank,"Original vs formally revised targets after restructuring, and a revised PDO, cannot be distinguished"
+D068,worldbank,Beneficiary count re-estimated by the ICR with a new method (250 kWh per capita rule) replacing the 55 million target: method change for a result has no field
+D068,worldbank,Infrastructure failure after completion (small dam collapsed before formal acceptance) has no field
+D068,worldbank,"Income-generating activities reported as annual production and sales value by village (honey, shea butter, soy cheese) have no metric"
+D069,worldbank,"Rural road connectivity outcomes (share of rural population with all-season road access, km of roads) are a full PDO objective; no transport/access metric or subsector"
+D069,worldbank,"Post-conflict framing (fragility, DDR for ex-combatants, social cohesion, trust in institutions) has no place in framing or GESI lists"
+D069,worldbank,Original vs formally revised targets after three restructurings; no field for target revisions
+D069,worldbank,"Citizen engagement and grievance redress indicators (pilots implemented, % grievances answered, awareness of targeting criteria, client satisfaction) have no metric"
+D069,worldbank,"Economic and financial analysis (IRR, NPV, cost-benefit assumptions per crop) has no place"
+D069,worldbank,"Outcome, Bank performance and M&E quality ratings (Moderately Satisfactory, Modest) have no field"
+D069,worldbank,Counterpart funding committed/disbursed shares (16% / 6% at MTR) reported; no field for counterpart funding performance
+D070,worldbank,Government revenue from fishing licences as a PDO outcome
+D070,worldbank,"Original vs formally revised targets after restructurings, and split outcome rating weighted by disbursement share"
+D070,worldbank,"Restructuring history (PDO change, cancellation of financing, closing date extension)"
+D070,worldbank,"Outcome, Bank performance and M&E quality ratings; ISR rating history"
+D070,worldbank,Management effectiveness scores of conservation areas (METT)
+D070,worldbank,"Fisheries management outputs: stock assessments, fishery management plans, vessel licensing, MCS patrols"
+D070,worldbank,Scholarships for students and graduate training for public officials
+D070,worldbank,Beneficiary counterpart contribution of 10% of subproject costs
+D071,worldbank,"Project is social protection (cash-for-work, schools, water, roads), not agricultural adaptation; no field flags out-of-scope sector"
+D071,worldbank,"Social service access results (students enrolled, people with access to improved water, people benefiting from roads) have no metric"
+D071,worldbank,"Cash transfer/wage results (KMF 50,000 per beneficiary, 25 days' work, use of cash: 75% food) have no place"
+D071,worldbank,Food security outcome measured as meals per day has no metric
+D071,worldbank,"Community institutions created (32 Steering Committees, 32 management committees, 64 village development agents, Local Development Plans) have no metric"
+D071,worldbank,Original vs formally revised targets after additional financing - no field for target revision
+D071,worldbank,Economic rates of return borrowed from a predecessor project's ICR - no place
+D071,worldbank,Targeting mechanism (geographic poverty ranking + community-based selection + wage self-targeting) has no field
+D072,worldbank,"Finance mobilised/leveraged as a result (USD 260m committed to IREME, IDA credit of USD 50m, funding proposals to GCF/AF) has no result_metric or field"
+D072,worldbank,"Enterprise/cooperative economics (net profit, Net Present Value, sales growth) have no result_metric"
+D072,worldbank,Binary Yes/No institutional milestones (procedures approved by Board) as PDO indicators
+D072,worldbank,"Trust-fund channel (CIF Trust Fund, NDC Support Facility under CRLCD Trust Fund) has no field"
+D072,worldbank,"Project prepares other projects and strategies (waste, water security) outside agriculture; no way to mark preparatory/TA-only operations"
+D081,worldbank,"Outcome, efficiency, Bank performance and M&E ratings ('Overall Outcome is rated Satisfactory')"
+D081,worldbank,Restructurings with reallocation and cancellation ('US$3.0 million was cancelled')
+D081,worldbank,Disbursement suspension after a coup ('triggering of OP 7.30 and suspension all Bank disbursements')
+D081,worldbank,Exchange-rate losses reducing funds ('overall shortfall of US$3.0 million')
+D081,worldbank,"Resettlement compensation ('133 PAPs for a total amount of USD 100,370')"
+D081,worldbank,Grievance redress mechanism results ('A total of 30 complaints were registered')
+D081,worldbank,Economic rate of return (efficiency analysis)
+D081,worldbank,Contingency Emergency Response Component activated for COVID-19 - project scope changed mid-way
+D081,worldbank,Results of named groups/cooperatives as case examples (Table 3: quantity husked and annual income per group)
+D082,worldbank,"Results-based carbon payments: emission reduction purchase agreement (ERPA) volumes, verified tCO2e delivered, carbon revenue paid and benefit-sharing percentages have no fields beyond a funding_mechanism 'other'"
+D082,worldbank,Benefit-sharing arrangement (40% COMACO / 60% communities; chief's office shares) has no field
+D082,worldbank,Mitigation-primary project: adaptation_framing has no option for 'mitigation with adaptation co-benefits stated only in lessons'
+D082,worldbank,Compliance scoring / premium prices as incentive mechanism have no place
+D083,worldbank,"Document is out of scope for an agricultural-adaptation template (urban drainage, municipal finance); there is no scope/eligibility flag"
+D083,worldbank,"Achievement against target ('Exceeded', 'Partially', 'Target exceeded by 196 percent') has no field"
+D083,worldbank,"Outcome, efficiency, Bank performance and M&E quality ratings have no field"
+D083,worldbank,"Restructuring history, PDO revision, closing-date extensions and cancellation of financing have no field"
+D083,worldbank,"Exchange-rate losses (XDR-USD devaluation, approx. US$6 million net) affecting scope have no field"
+D083,worldbank,Unintended social effects such as gentrification and displacement of poorer residents only fit result_direction 'negative' loosely; resettlement (RAP) has no field
+D083,worldbank,"Parallel financing by other donors (KfW, NDF, PRODEM) outside the project budget has no field"
+D083,worldbank,"Economic analysis (IRR, avoided flood damage) has no field"
+D084,worldbank,"Post-disaster emergency recovery project: disaster damage and loss figures (PDNA) and reconstruction of roads, schools, health centres have no place"
+D084,worldbank,"Gender-based violence / SEA-SH incidents, safeguards non-compliance and partial suspension of financing as an unintended negative result"
+D084,worldbank,"Yes/No institutional indicators (PDNA methodology institutionalized, disaster resilient designs adopted)"
+D084,worldbank,"Ratings (outcome, Bank performance, M&E quality, ISR DO/IP ratings)"
+D084,worldbank,"Original, revised and actual disbursed financing per IDA credit/grant"
+D084,worldbank,Beneficiaries disaggregated by subcomponent and district (annex 7)
+D085,worldbank,"Economic analysis with B/C ratio, NPV, IRR and valuation of lives saved (Annex 4, p57)"
+D085,worldbank,Human safety outcomes (fishers lost at sea) as the core PDO result (p45)
+D085,worldbank,Planned voluntary relocation to 'safe expansion zones' and cash compensation for land/crops (p20-21)
+D085,worldbank,"Policy/legislation outputs that were drafted but not adopted (safety-at-sea regulation, coastal planning policy) (p32, p49)"
+D085,worldbank,Counterpart commitment not met (search-and-rescue contingency fund) affecting ratings (p32)
+D085,worldbank,"Indicator revisions with reasons (targets 485 to 1,650 fishers trained) (p19)"
+D086,worldbank,User satisfaction rates with project services (71% to 95%) as the PDO outcome indicator
+D086,worldbank,"Knowledge-management outputs: learning products, best-practice fiches, web portal, atlas, regional analyses, learning events"
+D086,worldbank,"Project serves other projects (a regional hub for 12 country operations); beneficiaries are project staff, not farmers"
+D086,worldbank,"Co-financing ratio (2.2:1 expected vs 2.9:1 actual), in-kind and parallel financing by source"
+D086,worldbank,"Financial management ratings, audit opinions (qualified 2017-2018), unpaid sub-grant balances and forex losses"
+D086,worldbank,"Achievement expressed as % of target (2%, 80%, 119%, 133%) with status labels (Not achieved, Overachieved)"
+D087,worldbank,"Nutrition and health service outcomes (people receiving essential HNP services, nutrition education participation) have no metric or subsector (p40)"
+D087,worldbank,"Psychosocial and social-cohesion outcomes (self-efficacy, psychological well-being, community cohesion) reported from testimonies (p25-26)"
+D087,worldbank,Target achievement rating table (Surpassed / Achieved / Partially / Not achieved) (p15)
+D087,worldbank,"COVID-19 response activities (cash transfers, input financing) added to offset suspensions (p28)"
+D087,worldbank,"Pilot/pre-testing protocol and knowledge capitalisation for national scale-up (p20, p26)"
+D087,worldbank,Relevance rating of the PDO (High) (p15)
+D088,worldbank,ICR re-estimates of results that differ from M&E-reported values (paddy yield 4.4 reported vs 3.4 ICR estimate) cannot both be recorded; no field for 'reported vs verified' value
+D088,worldbank,"Indicators dropped, reformulated or added at restructuring, with original vs revised targets, have no place"
+D088,worldbank,"O&M fee collection (Ar 540 million, 53% of target; in cash vs in labour) as a sustainability indicator has no metric"
+D088,worldbank,"Beneficiary perception survey results (82% say project resolved constraints, 60% satisfied) have no metric"
+D088,worldbank,Technology adoption/drop-out rate after subsidies phased out (definitive appropriation ~70%) has no metric
+D088,worldbank,Functionality of irrigation infrastructure (77% functional at end vs 68% before) has no metric
+D088,worldbank,Program-level (APL) vs project-level (PDO) vs GEF global environment objective (GEO) indicators: three results tiers with no field
+D089,worldbank,"Technology generation and adoption results (technologies generated/released, adopters of at least one technology, demonstrations, foundation seed produced) dominate the PDO and have no metric"
+D089,worldbank,"Research capacity results (MSc/PhD scholarships, publications, scientific exchange visits, web hits, CARGS research grants) have no place"
+D089,worldbank,"Regional regulatory harmonisation (ECOWAS-aligned regulations on seeds, fertilizers, pesticides) has no place"
+D089,worldbank,"World Bank sector and theme code percentages (Adaptation 50, Mitigation 50) give a quantified climate framing that no field captures"
+D089,worldbank,"An Ebola emergency seed distribution in non-project countries (Guinea, Liberia, Sierra Leone) is reported as an unintended outcome; no field for spillover activities outside the project countries"
+D089,worldbank,Results reported with a country breakdown across three countries; no field for per-country results in a multi-country project
+D089,worldbank,"Ratings (Bank, Borrower, Government, Implementing agency) have no field"
+D090,worldbank,"Hydro-met service results: forecast accuracy, monitoring stations reporting, climatology data entered, forecasts at downscaled areas, beneficiaries receiving warnings"
+D090,worldbank,"Policy/institutional results reported as text ('Effective', MOU, inter-ministerial protocol)"
+D090,worldbank,"Economic analysis: willingness-to-pay, value of statistical lives saved, NPV and benefit-cost ratio"
+D090,worldbank,User satisfaction and use of information (perception survey %)
+D090,worldbank,Co-financier pledged (NDF US$6 million) but nothing disbursed through the project
+D090,worldbank,"Dropped, revised and added indicators at restructuring; original vs formally revised targets"
+D090,worldbank,"Ratings (outcome, Bank performance, M&E quality)"
+D091,worldbank,"Disaster risk management system results (risk atlas, decision support system, early warning system, contingency plans, functional local DRM authorities) have no metric"
+D091,worldbank,Yes/No (binary) indicators have no result_unit/value form
+D091,worldbank,"Food aid results (maize/sorghum/millet purchased and distributed, people with improved food access) have no metric"
+D091,worldbank,Split rating of original vs revised PDO with weighted scores; PDO indicators deleted and replaced at Additional Financing - no field for indicator revision
+D091,worldbank,Economic Rate of Return and NPV with sensitivity cases have no place
+D091,worldbank,"Public health response (cholera response, diarrhoeal infections averted) has no place"
+D091,worldbank,"Shocks during implementation (COVID-19, Tropical Cyclone Freddy, high Shire water levels) affecting results have no field"
+D091,worldbank,Reported targets missed due to cost overruns (catchment rehabilitated 6% of target) - no field for reasons of shortfall
+D092,worldbank,Contingent emergency response objective ('immediate and effective response to an eligible crisis or emergency') with no indicators - no field for crisis-response components
+D092,worldbank,"Economic analysis results (EIRR, ENPV, sensitivity analysis) and cost per hectare of irrigation have no result_metric"
+D092,worldbank,"Safeguards outcomes (143 families resettled, 40 grievances, workplace incidents) have no place"
+D092,worldbank,Commercialisation (share of production marketed) has no result_metric
+D092,worldbank,Cancelled funds (US$5.7m) and exchange-rate losses (US$2.8m) - no budget field for cancellation
+D092,worldbank,Beneficiary satisfaction (65% vs 70% target) has no result_metric

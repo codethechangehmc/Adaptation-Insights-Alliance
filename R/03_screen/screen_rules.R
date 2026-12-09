@@ -29,10 +29,10 @@
 #
 #   Rscript R/03_screen/screen_rules.R
 #   -> 04_Screening/scope_screen.csv gains verdict_ruled, rule_applied
-#      04_Screening/inputs/decisions/scope_screen_reask.csv   rows to re-judge (bare reasons)
-#      04_Screening/inputs/reports/scope_screen_conflicts.csv projects whose documents disagree
-#      04_Screening/inputs/reports/scope_screen_contradictions.csv reason contradicts verdict
-#      04_Screening/inputs/reports/scope_screen_portal_sheets.csv  likely GEF portal sheets
+#      07_Pipeline/catalogues/screening/decisions/scope_screen_reask.csv   rows to re-judge (bare reasons)
+#      07_Pipeline/outputs/screening_reports/scope_screen_conflicts.csv projects whose documents disagree
+#      07_Pipeline/outputs/screening_reports/scope_screen_contradictions.csv reason contradicts verdict
+#      07_Pipeline/outputs/screening_reports/scope_screen_portal_sheets.csv  likely GEF portal sheets
 
 full <- grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE)
 REPO <- normalizePath(file.path(dirname(sub("^--file=", "", full[1])), "..", ".."), mustWork = TRUE)
@@ -41,7 +41,7 @@ source(file.path(REPO, "R", "00_shared", "doc_families.R"))
 source(file.path(REPO, "R", "03_screen", "screen_text.R"))   # is_boilerplate_quote
 
 SCREEN <- file.path(SCREEN_DIR, "scope_screen.csv")
-CENSUS <- file.path(SCREEN_DIR, "inputs", "decisions", "family_census.csv")
+CENSUS <- file.path(SCREEN_PIPE, "decisions", "family_census.csv")
 sc <- read.csv(SCREEN, stringsAsFactors = FALSE, colClasses = "character", encoding = "UTF-8")
 sc[is.na(sc)] <- ""
 n <- nrow(sc)
@@ -55,7 +55,7 @@ cat("judgements:", n, "\n")
 #    the year rule, so the window is judged - and scope_screen.csv rewritten -
 #    with the recovered year. Idempotent: the override value is stable, so a
 #    second run replaces like with like.
-YOVR <- file.path(SCREEN_DIR, "inputs", "decisions", "year_overrides.csv")
+YOVR <- file.path(SCREEN_PIPE, "decisions", "year_overrides.csv")
 year_fixed <- rep(FALSE, n)
 if (file.exists(YOVR)) {
   yo <- read.csv(YOVR, stringsAsFactors = FALSE, colClasses = "character", encoding = "UTF-8")
@@ -74,7 +74,10 @@ if (file.exists(YOVR)) {
 # stored (verdict_model, screener v4 onward), so moving the window is a change
 # of two numbers and a rerun of this script: no document is read again. Rows
 # from earlier runs keep the verdict the screener wrote.
-YEAR_MIN <- 2015; YEAR_MAX <- 2025
+# The window is open at the top since 16 Nov 2026 (screening v2): a 2026
+# evaluation of a project that started in 2015 or later is in. What keeps old
+# projects out is rule 9, on the project's START, not the document's date.
+YEAR_MIN <- 2015; YEAR_MAX <- Inf
 verdict <- sc$verdict
 if ("verdict_model" %in% names(sc)) {
   has <- nzchar(sc$verdict_model)
@@ -86,7 +89,7 @@ if ("verdict_model" %in% names(sc)) {
 }
 rule <- rep("", n)
 if ("verdict_model" %in% names(sc)) {
-  rule[out_year] <- sprintf("timeframe: dated %s, outside %d-%d", sc$publication_year[out_year], YEAR_MIN, YEAR_MAX)
+  rule[out_year] <- sprintf("timeframe: dated %s, before %d", sc$publication_year[out_year], YEAR_MIN)
   rule[no_year]  <- "no year stated, so the timeframe cannot be checked"
 }
 set_rule <- function(i, v, why) { verdict[i] <<- v; rule[i] <<- why }
@@ -152,7 +155,7 @@ rule[parked] <- ifelse(in_parked_folder[parked],
 if (any(disputed)) {
   d <- sc[disputed, c("source", "folder", "filename", "family", "verdict", "verdict_ruled")]
   d$note <- "family detector says progress, filename says an in-scope evaluation type; left as judged"
-  write.csv(d, file.path(SCREEN_DIR, "inputs", "reports", "scope_screen_family_disputed.csv"),
+  write.csv(d, file.path(SCREEN_REPORTS, "scope_screen_family_disputed.csv"),
             row.names = FALSE, fileEncoding = "UTF-8")
   cat("family/filename disputes left for a person:", sum(disputed), "\n")
 }
@@ -163,7 +166,7 @@ if (any(disputed)) {
 #     sector and intervention must be judged on the evaluation, not a 5-19
 #     page portal sheet. Applied before the human overrides, so a recorded
 #     decision on the sheet still wins.
-SUP <- file.path(SCREEN_DIR, "inputs", "decisions", "supersedes.csv")
+SUP <- file.path(SCREEN_PIPE, "decisions", "supersedes.csv")
 if (file.exists(SUP)) {
   sp <- read.csv(SUP, stringsAsFactors = FALSE, colClasses = "character", encoding = "UTF-8")
   sp[is.na(sp)] <- ""
@@ -177,11 +180,11 @@ if (file.exists(SUP)) {
   if (nrow(sp)) cat("supersedes applied:", sum(!is.na(hit)), "of", nrow(sp), "\n")
 }
 
-# 6. a person's decision wins over everything above. 04_Screening/inputs/decisions/scope_screen_overrides.csv
+# 6. a person's decision wins over everything above. 07_Pipeline/catalogues/screening/decisions/scope_screen_overrides.csv
 #    holds one row per decided document: source, filename, verdict (in scope /
 #    out of scope / unsure), note, by. This is the accepted / rejected loop
 #    in the workflow diagram.
-OVR <- file.path(SCREEN_DIR, "inputs", "decisions", "scope_screen_overrides.csv")
+OVR <- file.path(SCREEN_PIPE, "decisions", "scope_screen_overrides.csv")
 if (file.exists(OVR)) {
   ov <- read.csv(OVR, stringsAsFactors = FALSE, colClasses = "character", encoding = "UTF-8")
   ov <- ov[ov$verdict %in% c("in scope", "out of scope", "unsure"), ]
@@ -195,6 +198,46 @@ if (file.exists(OVR)) {
   cat("overrides applied:", sum(!is.na(hit)), "of", nrow(ov), "
 ")
 }
+# 9. the project must have STARTED in 2015 or later (screening v2, decision of
+#    16 Nov 2026). Start = effectiveness, entry into force or start of
+#    implementation. The years come from catalogues/screening/decisions/project_start_years.csv,
+#    written by R/03_screen/find_project_start.R (catalogue and labelled date
+#    lines) and completed by reading (start_year_confirmed). A confirmed year
+#    wins; "not stated" there means the reading found no start, and the
+#    document stays unsure.
+#    This runs AFTER the overrides on purpose: every override before November
+#    2026 was decided without this criterion. To reverse a ruling here,
+#    correct start_year_confirmed, not the overrides file.
+PSY <- file.path(SCREEN_PIPE, "decisions", "project_start_years.csv")
+sc$project_start_year <- ""; sc$start_basis <- ""; sc$start_evidence <- ""
+if (file.exists(PSY)) {
+  ps <- read.csv(PSY, stringsAsFactors = FALSE, colClasses = "character", encoding = "UTF-8")
+  ps[is.na(ps)] <- ""
+  j <- match(paste(sc$source, sc$filename), paste(ps$source, ps$filename))
+  has <- !is.na(j)
+  conf <- ifelse(has, ps$start_year_confirmed[j], "")
+  yr <- ifelse(grepl("^[0-9]{4}$", conf), conf, ifelse(has, ps$project_start_year[j], ""))
+  sc$project_start_year <- yr
+  sc$start_basis <- ifelse(!has, "", ifelse(nzchar(conf), ps$confirmed_by[j],
+                    ifelse(nzchar(ps$basis[j]), ps$basis[j], ps$why_check[j])))
+  sc$start_evidence <- ifelse(has, substr(ps$start_evidence[j], 1, 400), "")
+  y <- suppressWarnings(as.integer(yr))
+  status <- ifelse(!has, "",
+            ifelse(grepl("^[0-9]{4}$", conf), ifelse(y < 2015, "before", "later"),
+            ifelse(conf == "not stated", "unknown",
+            ifelse(ps$decision[j] == "before 2015", "before",
+            ifelse(ps$decision[j] == "2015 or later", "later", "unknown")))))
+  live <- verdict %in% c("in scope", "unsure")
+  addr <- function(i, why) rule[i] <<- ifelse(nzchar(rule[i]), paste(rule[i], "|", why), why)
+  out_s <- which(live & status == "before")
+  verdict[out_s] <- "out of scope"
+  for (i in out_s) addr(i, sprintf("timeframe: project started %s, before 2015", yr[i]))
+  unk <- which(verdict == "in scope" & status == "unknown")
+  verdict[unk] <- "unsure"
+  for (i in unk) addr(i, "project start not established: a person to check")
+  cat("project start rule: out", length(out_s), "| unsure (start unknown)", length(unk), "\n")
+}
+
 bare <- nchar(trimws(sc$reason)) < 25
 sc$verdict_ruled <- verdict
 
@@ -212,7 +255,10 @@ reason_trim <- trimws(sc$reason)
 contra <- (grepl("\\bin scope\\b", reason_trim, ignore.case = TRUE) |
            grepl("all four criteria are met", reason_trim, ignore.case = TRUE) |
            grepl("criteria are (all )?met", reason_trim, ignore.case = TRUE)) &
-          sc$verdict_ruled == "out of scope"
+          sc$verdict_ruled == "out of scope" &
+          # a verdict a person or the start rule set is not the model
+          # contradicting itself: the old reason simply predates the decision
+          !grepl("human [(]|project started|timeframe:", rule)
 
 ra <- ifelse(bare & !nzchar(rule), "reason is a bare word: re-ask",
       ifelse(bare, paste(rule, "| reason is a bare word: re-ask"), rule))
@@ -267,18 +313,18 @@ portal_sheets <- sc[portal, c("source", "folder", "filename", "chars",
 ## ---- write ---------------------------------------------------------------------
 write.csv(sc, SCREEN, row.names = FALSE, na = "", fileEncoding = "UTF-8")
 reask <- sc[bare, c("source", "folder", "filename", "verdict", "reason", "family")]
-write.csv(reask, file.path(SCREEN_DIR, "inputs", "decisions", "scope_screen_reask.csv"), row.names = FALSE, fileEncoding = "UTF-8")
-write.csv(conf, file.path(SCREEN_DIR, "inputs", "reports", "scope_screen_conflicts.csv"), row.names = FALSE, fileEncoding = "UTF-8")
+write.csv(reask, file.path(SCREEN_PIPE, "decisions", "scope_screen_reask.csv"), row.names = FALSE, fileEncoding = "UTF-8")
+write.csv(conf, file.path(SCREEN_REPORTS, "scope_screen_conflicts.csv"), row.names = FALSE, fileEncoding = "UTF-8")
 contradictions <- sc[contra, c("source", "folder", "filename", "verdict", "verdict_ruled", "reason")]
-write.csv(contradictions, file.path(SCREEN_DIR, "inputs", "reports", "scope_screen_contradictions.csv"), row.names = FALSE, fileEncoding = "UTF-8")
-write.csv(portal_sheets, file.path(SCREEN_DIR, "inputs", "reports", "scope_screen_portal_sheets.csv"), row.names = FALSE, fileEncoding = "UTF-8")
+write.csv(contradictions, file.path(SCREEN_REPORTS, "scope_screen_contradictions.csv"), row.names = FALSE, fileEncoding = "UTF-8")
+write.csv(portal_sheets, file.path(SCREEN_REPORTS, "scope_screen_portal_sheets.csv"), row.names = FALSE, fileEncoding = "UTF-8")
 cat("reason contradicts verdict (Phase 4c re-ask):", nrow(contradictions), "\n")
 if (nrow(contradictions)) print(table(contradictions$source))
 cat("portal-sheet listing:", nrow(portal_sheets), "gef rows\n")
 # the human queue: every unsure document with the model's reason and the rule
 # that made it unsure, so a person can decide without opening the CSV
 unsure <- sc[sc$verdict_ruled == "unsure", c("source", "folder", "filename", "family", "reason", "rule_applied", "doc_type", "publication_year")]
-write.csv(unsure, file.path(SCREEN_DIR, "inputs", "reports", "scope_screen_unsure.csv"), row.names = FALSE, fileEncoding = "UTF-8")
+write.csv(unsure, file.path(SCREEN_REPORTS, "scope_screen_unsure.csv"), row.names = FALSE, fileEncoding = "UTF-8")
 cat("unsure queue for a person:", nrow(unsure), "\n")
 
 cat("\nverdicts before and after the rules:\n")

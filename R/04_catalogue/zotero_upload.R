@@ -53,6 +53,11 @@ stopifnot(nzchar(API_KEY), nzchar(LIBRARY_ID))
 ZOTERO_BASE <- glue("https://api.zotero.org/{LIBRARY_TYPE}/{LIBRARY_ID}")
 BATCH_SIZE  <- 50
 ATTACH_FILES <- TRUE
+# --dry: read the library and work out every change, write nothing. Added for
+# the screening v2 review (16 Nov 2026), so the moves between collections can
+# be seen before they reach the shared library.
+DRY <- "--dry" %in% commandArgs(trailingOnly = TRUE)
+DRY_WRITES <- 0L
 
 GL   <- "C:/Users/mlolita/OneDrive - CGIAR/WP2_Evidence Synthesis/Grey Literature"
 DATA <- file.path(GL, "03_Documents")
@@ -109,6 +114,7 @@ ensure_collections <- function() {
                                               name = character(),
                                               parent = character())
   create <- function(name, parent = "") {
+    if (DRY) { cli_alert_warning("dry run: would create collection {name}"); return(paste0("DRY:", name)) }
     payload <- list(list(name = name))
     if (nzchar(parent)) payload[[1]]$parentCollection <- parent
     resp <- POST(glue("{ZOTERO_BASE}/collections"), zotero_headers(),
@@ -518,6 +524,10 @@ fetch_attachments <- function() {
 fetch_attachment_parents <- function() unique(fetch_attachments()$parent)
 
 post_batch <- function(payload) {
+  if (DRY) {
+    DRY_WRITES <<- DRY_WRITES + length(payload)
+    return(list(successful = setNames(payload, seq_along(payload) - 1), failed = list()))
+  }
   resp <- POST(glue("{ZOTERO_BASE}/items"), zotero_headers(),
                body = toJSON(payload, auto_unbox = TRUE))
   if (status_code(resp) == 429) {
@@ -653,9 +663,9 @@ main <- function() {
           for (f in res$failed) cli_alert_danger("  adopt failed: {f$message}")
         Sys.sleep(1)
       }
-      log_path <- file.path(GL, "04_Screening/inputs/reports/zotero_reconciliation_log.csv")
-      readr::write_csv(bind_rows(recon_log), log_path,
-                       append = file.exists(log_path))
+      log_path <- file.path(GL, "07_Pipeline", "catalogues", "screening", "logs", "zotero_reconciliation_log.csv")
+      if (!DRY) readr::write_csv(bind_rows(recon_log), log_path,
+                                 append = file.exists(log_path))
       cli_alert_success("adoptions logged to {log_path}")
     }
     new_entries <- still_new
@@ -699,7 +709,7 @@ main <- function() {
   # are preserved.
   ours <- unlist(keymap)
   cat_ix <- setNames(catalogue, vapply(catalogue, function(x) x$doctag, character(1)))
-  patches <- list()
+  patches <- list(); moves <- list()
   for (i in seq_len(nrow(existing))) {
     e <- existing[i, ]
     if (e$key %in% dup_keys) next
@@ -718,6 +728,10 @@ main <- function() {
     curr_cols <- strsplit(e$collections, ",")[[1]]
     curr_cols <- curr_cols[nzchar(curr_cols)]
     new_cols <- unique(c(setdiff(curr_cols, ours), want_col))
+    old_status <- names(ours)[match(intersect(curr_cols, ours), ours)]
+    moves[[length(moves) + 1]] <- data.frame(
+      doctag = e$doctag, from = paste(sub("^.*[|]", "", old_status), collapse = "+"),
+      to = x$status, stringsAsFactors = FALSE)
     # the screening line ("screen: <verdict> (<family>): <reason>") is written
     # into Extra, replacing an earlier one, so the reason is readable in Zotero
     want_extra <- coalesce(x$item$extra, "")
@@ -739,6 +753,13 @@ main <- function() {
       )
     }
   }
+  mv <- do.call(rbind, moves)
+  if (!is.null(mv)) {
+    mv$from[mv$from == ""] <- "(none)"
+    ch <- mv[mv$from != mv$to, ]
+    cli_h2("Status collections: {nrow(ch)} items change collection")
+    if (nrow(ch)) print(as.data.frame(table(from = ch$from, to = ch$to)), row.names = FALSE)
+  }
   cli_h2("Patching {length(patches)} existing items")
   if (length(patches) > 0) {
     n_ok <- 0
@@ -754,7 +775,7 @@ main <- function() {
   }
 
   # 3. upload document files for items without an attachment
-  if (ATTACH_FILES) {
+  if (ATTACH_FILES && !DRY) {
     cli_h2("Uploading document files")
     existing <- fetch_existing_items()   # refresh: adoptions/creations above
     have_att <- fetch_attachment_parents()
@@ -779,6 +800,7 @@ main <- function() {
     if (quota) cli_alert_danger("stopped: storage quota exceeded")
   }
 
+  if (DRY) cli_alert_warning("dry run: {DRY_WRITES} item writes prepared, none sent; no file uploaded")
   cli_h2("Done")
 }
 

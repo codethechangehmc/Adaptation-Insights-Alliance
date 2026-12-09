@@ -137,7 +137,10 @@ project_id, web_url.
 | `screen_scope.R` | The screener. Reads the whole document and returns a verdict (in scope, out of scope, unsure), the reason, the criterion that failed, quotes that evidence the climate risk and the intervention, the document kind, the publication year and the family. Resumable. `--source=` one funder, `--limit=` a test run, `--out=` and `--shard=k/n` for parallel runs, `--reask=` to re judge a list. |
 | `screen_rules.R` | Code checks on the verdicts: the 2015 to 2025 window is applied here from the model's own verdict, so moving the window is a two number change and a rerun with no document read again; in scope with no climate risk quoted becomes unsure; a project the model itself calls mitigation goes out; a programme evaluation covering several projects becomes unsure; bare one word reasons are listed for a re ask; documents of one project with conflicting verdicts are listed. A person's decisions in `scope_screen_overrides.csv` win over everything. Writes the unsure queue for a person. |
 | `merge_screen_parts.R` | Folds parallel shards back into the one screening file. Newest wins. |
-| `screen_corpus.R` | Older sweep that checked folder labels against document contents. Kept for reference. |
+| `find_project_start.R`, `project_start_rules.R` | Project start year per document (rule since 16 Nov 2026: projects that started in 2015 or later), with the evidence line. |
+| `screen_text.R`, `rule_unreadable.R` | Text extraction and pre-pass for the screener; a recorded verdict for files the screener cannot read. |
+
+One-off campaign scripts of September and October 2026 are in `R/archive/03_screen_campaigns_2026-09-10/`.
 
 ### R/04_catalogue: Zotero and the metadata index
 
@@ -425,8 +428,8 @@ doubles.
 | What | Where |
 |---|---|
 | The screening file: one row per judged document with verdict, reason, quotes, family, and the ruled verdict beside the model's | `05_Extraction_Results/review/scope_screen.csv` |
-| The queue for a person: unsure documents with the reason | `05_Extraction_Results/review/scope_screen_unsure.csv` |
-| A person's decisions, which win over the rules | `05_Extraction_Results/review/scope_screen_overrides.csv` |
+| The queue for a person: unsure documents with the reason | `outputs/screening_reports/scope_screen_unsure.csv` |
+| A person's decisions, which win over the rules | `catalogues/screening/decisions/scope_screen_overrides.csv` |
 | The census and the duplicate report | `05_Extraction_Results/review/family_census.csv`, `duplicates.csv`, `project_clusters.csv` |
 | Duplicates taken out, with the register | `03_Documents/duplicates/` |
 | Proposed new actors, locations and vocabulary terms | `05_Extraction_Results/review/` |

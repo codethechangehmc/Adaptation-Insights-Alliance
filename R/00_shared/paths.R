@@ -18,6 +18,14 @@ DOCS_ROOT    <- file.path(GL_ROOT, "03_Documents")    # the corpus (per source)
 # It used to sit under the extraction results, where two thirds of the review
 # folder was screening material that had nothing to do with extraction.
 SCREEN_DIR   <- file.path(GL_ROOT, "04_Screening")
+# 04_Screening holds one thing to read: scope_screen.csv, the decision for every
+# document. What the pipeline needs to rebuild it is data, kept in git under
+# catalogues/screening (decisions/: typed by a person or a review; logs/:
+# Zotero logs; working/: snapshots, git-ignored). Diagnostic lists written on
+# each run go to outputs/screening_reports.
+SCREEN_PIPE    <- file.path(GL_ROOT, "07_Pipeline", "catalogues", "screening")
+SCREEN_LOGS    <- file.path(SCREEN_PIPE, "logs")
+SCREEN_REPORTS <- file.path(GL_ROOT, "07_Pipeline", "outputs", "screening_reports")
 
 RESULTS_DIR  <- file.path(GL_ROOT, "05_Extraction_Results")  # team-facing outputs
 
@@ -34,18 +42,32 @@ PILOT_RESULTS <- file.path(RESULTS_DIR, "pilot")   # gold/ and holdout/, side by
 CHARITY_DIR  <- file.path(RESULTS_DIR, "charity_pilot")
 ARCHIVE_DIR  <- file.path(GL_ROOT, "99_Archive")
 
-# The template workbook. Four scripts read it directly (harmonise, locations,
-# the location scorer, the actor audit), so a clone without it cannot run
-# them. A copy is therefore committed under template/. The OneDrive master
-# wins when it is reachable, so edits by the template owner take effect
-# immediately; the committed copy is the fallback for anyone who has only the
-# repository. Refresh it with R/00_shared/export_template.R on each release.
-# The master keeps its full name on OneDrive. The committed copy is named
-# short on purpose: git clone fails on Windows with the full name, because
-# the path exceeds the limit during checkout and the working tree is left
-# incomplete.
-TEMPLATE_FILE      <- "EvidenceSynthesis_GreyLiterature_AfricanAgricultureAdaptation_UpdatedTemplate_27Aug2026.xlsx"
-TEMPLATE_FILE_REPO <- "template_27Aug2026.xlsx"
+# The template workbook: the 11 November 2026 template with its validation
+# rules and actor codes repaired (R/07_review/fix_actor_code_dates.py and
+# fix_template_dropdowns.py). It is read where it sits on OneDrive and no copy
+# is kept in the repository (decision of 16 Nov 2026), so there is one
+# workbook and it cannot drift from a second one. A script that needs it and
+# cannot reach it stops with the path in the message; it does not fall back
+# to an older template, because the two differ in shape and a silent fallback
+# would fill the wrong columns.
+TEMPLATE_FILE <- paste0(
+  "Evidence Synthesis_Grey Literature_African Agriculture Adaptation_",
+  "updated-template_11Nov2026_fixed.xlsx")
+
+# Sheet names, in one place. The second data sheet was
+# "project_data_location-specific" until November 2026.
+SHEET_GENERAL      <- "project_data_general"
+SHEET_INTERVENTION <- "project_intervention-specific"
+SHEET_LISTS        <- "lists"
+SHEET_ACTORS       <- "actor_codes"
+SHEET_LOCATIONS    <- "location_codes"
+SHEET_README       <- "readme"
+
+# The controlled vocabulary: every dropdown option with its definition and
+# whose vocabulary it comes from, one sheet per list. It sits with the
+# protocol because it is part of the method. Built by
+# R/00_shared/export_template.R, corrected by hand, read by vocab_lists.R.
+VOCAB_XLSX <- file.path(PROTOCOL_DIR, "grey_lit_control_vocab.xlsx")
 
 # The repository root, found without relying on how the caller was invoked:
 # walk up from the working directory until R/00_shared/paths.R is underneath.
@@ -67,11 +89,7 @@ VOCAB_DIR    <- file.path(REPO_ROOT, "catalogues", "vocabulary")
 # sits in 05_Extraction_Results/pilot/<set>/ai_score.csv.
 SCORES_DIR   <- file.path(REPO_ROOT, "outputs", "scores")
 
-TEMPLATE_XLSX <- local({
-  master <- file.path(TEMPLATE_DIR, TEMPLATE_FILE)
-  if (file.exists(master)) master
-  else file.path(REPO_ROOT, "template", TEMPLATE_FILE_REPO)
-})
+TEMPLATE_XLSX <- file.path(TEMPLATE_DIR, TEMPLATE_FILE)
 PILOT_DIR     <- file.path(DOCS_ROOT, "pilot")   # gold set, holdout set, candidate pool
 GOLD_DOCS_DIR <- file.path(PILOT_DIR, "gold_set_P001-P010")
 

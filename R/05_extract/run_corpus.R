@@ -17,8 +17,10 @@
 #   Rscript R/run_corpus.R --limit=20         # at most 20 documents this run
 #   Rscript R/run_corpus.R --dry               # show plan + cost, extract nothing
 #
-# COST: ~USD 0.08-0.12 per document on gpt-5-mini (5 calls + occasional
-# vision), so the full ~656-document corpus is roughly USD 55-75 run live.
+# COST (16 Nov 2026, template of 11 Nov): ~USD 0.12-0.18 per document on
+# gpt-5-mini - 6 calls for the project sheet (identity, geography, rationale,
+# gesi, results, finance) + 2 for the intervention sheet (locations,
+# interventions) + occasional vision. To be measured on the pilot v2 run.
 # TODO (next iteration): OpenAI Batch API wiring would halve that (50%
 # batch discount, 24h turnaround). It needs either ellmer >= 0.3
 # (batch_chat_structured) or a request-JSONL builder; not wired yet to
@@ -35,6 +37,9 @@ OUT  <- file.path(REPO, "outputs", "extraction", "corpus")
 dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 RSCRIPT <- file.path(R.home("bin"), "Rscript.exe")
 EXTRACT <- file.path(REPO, "R", "05_extract", "extract_verbatim.R")
+# the intervention pass (11 Nov 2026 template: one row per result) runs on the
+# same chunk, into outputs/extraction/corpus/interventions
+EXTRACT_INT <- file.path(REPO, "R", "05_extract", "extract_interventions.R")
 CHUNK <- 8
 
 CORPUS_DIRS <- c(
@@ -81,7 +86,7 @@ pid_for <- local({
 # the document family from the census (02_dedup/doc_census.R): what the
 # extractor routes on. Empty when the census has not seen the file.
 fam_for <- local({
-  f <- file.path(dirname(REPO), "04_Screening", "inputs", "decisions", "family_census.csv")
+  f <- file.path(REPO, "catalogues", "screening", "decisions", "family_census.csv")
   lk <- if (file.exists(f)) {
     cen <- read.csv(f, stringsAsFactors = FALSE, colClasses = "character")
     setNames(cen$family, cen$filename)
@@ -155,6 +160,10 @@ for (ci in seq_along(chunks)) {
   status <- system2(RSCRIPT, args = shQuote(c(EXTRACT, tmp)), stdout = "", stderr = "")
   if (!identical(status, 0L)) cat("chunk", ci, "exited with status", status,
                                   "- continuing (resume will retry missing docs)\n")
+  Sys.setenv(EXTRACT_OUT_DIR = file.path(OUT, "interventions"))
+  status2 <- system2(RSCRIPT, args = shQuote(c(EXTRACT_INT, tmp)), stdout = "", stderr = "")
+  Sys.setenv(EXTRACT_OUT_DIR = OUT)
+  if (!identical(status2, 0L)) cat("chunk", ci, "intervention pass exited with status", status2, "\n")
   unlink(tmp)
 }
 cat("\ncorpus run pass complete. Re-run this script to resume/verify nothing is missing.\n")

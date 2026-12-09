@@ -73,15 +73,16 @@ SRC    <- opt("source")
 LIMIT  <- suppressWarnings(as.integer(opt("limit", "0")))
 OUT    <- file.path(SCREEN_DIR, opt("out", "scope_screen.csv"))   # --out=working/scope_screen_parts/x.csv for shards
 SHARD  <- opt("shard", "")            # --shard=2/4 : take every 4th document starting at the 2nd
-REASK  <- opt("reask", "")            # --reask=04_Screening/inputs/decisions/scope_screen_reask.csv : judge these again
+REASK  <- opt("reask", "")            # --reask=07_Pipeline/catalogues/screening/decisions/scope_screen_reask.csv : judge these again
 dir.create(dirname(OUT), recursive = TRUE, showWarnings = FALSE)
 
 ## ---- the accepted year window ---------------------------------------------
-# The WP3 protocol says 2000-2025; the workstream has been operating 2015-2025
-# (open question 12). Change these two numbers and re-run apply_verdict over
+# Screening v2 (16 Nov 2026): documents dated 2015 or later, no upper bound.
+# Old projects are kept out by the project-START rule in screen_rules.R, not
+# by the document's date. Change these numbers and re-run apply_verdict over
 # the saved rows - no document needs reading again.
 YEAR_MIN <- 2015
-YEAR_MAX <- 2025
+YEAR_MAX <- Inf
 
 ## ---- which folders to look in ---------------------------------------------
 # Parked folders are included deliberately: a gate that only looks at what was
@@ -237,8 +238,8 @@ apply_verdict <- function(r) {
     }
   } else if (y < YEAR_MIN || y > YEAR_MAX) {
     r$verdict <- "out of scope"
-    r$reason <- sprintf("Out on timeframe: dated %d, outside %d-%d. %s",
-                        y, YEAR_MIN, YEAR_MAX, r$reason)
+    r$reason <- sprintf("Out on timeframe: dated %d, before %d. %s",
+                        y, YEAR_MIN, r$reason)
   }
   r
 }
@@ -259,7 +260,7 @@ for (s in names(SCAN)) {
   }
 }
 # one document, one record: aliases found by 02_dedup are not screened
-ALIASES <- file.path(SCREEN_DIR, "inputs", "decisions", "duplicates.csv")
+ALIASES <- file.path(SCREEN_PIPE, "decisions", "duplicates.csv")
 skip <- if (file.exists(ALIASES)) {
   a <- read.csv(ALIASES, stringsAsFactors = FALSE, colClasses = "character")
   paste(a$drop_source, a$drop_file)
@@ -268,7 +269,7 @@ docs <- Filter(function(d) !(paste(d$source, d$file) %in% skip), docs)
 if (length(skip)) cat("skipping", length(skip), "duplicate aliases from", basename(ALIASES), "\n")
 
 # the rule-based family from the census (02_dedup/doc_census.R), if it has run
-CENSUS <- file.path(SCREEN_DIR, "inputs", "decisions", "family_census.csv")
+CENSUS <- file.path(SCREEN_PIPE, "decisions", "family_census.csv")
 guess_of <- if (file.exists(CENSUS)) {
   cen <- read.csv(CENSUS, stringsAsFactors = FALSE, colClasses = "character")
   setNames(cen$family, paste(cen$source, cen$filename))

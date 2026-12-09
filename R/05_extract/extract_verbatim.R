@@ -34,7 +34,7 @@ suppressPackageStartupMessages({
 
 MODE  <- Sys.getenv("EXTRACT_MODE", "pilot")
 MODEL <- Sys.getenv("EXTRACT_MODEL", "gpt-5-mini")
-PROMPT_VERSION <- "s1-v2.7"   # v2.7 (30 Sep 2026): evidence travels with every value, for the consultant QC workbooks. A page per field across identity, geography and finance (pg1()); start_year_evidence/closure_year_evidence renamed to _quote; the money fields carry the document's own wording (budget_total_stated and friends) so an expanded figure like 1710000 is checkable against "UA 1.71 million" on the page; GESI gets a quote and a page; the fact-check verdict rides on the row as <field>_check instead of only in verify_*.csv; catalogue and code-derived values carry a _provenance string so no QC hover is ever blank. v2.6 (29 Sep 2026): result values keep their decimals (3.6 stays 3.6, 12.5 stays 12.5); v2.5 (28 Sep 2026): headline results rule (reach, physical, effect; eligibility, category, beneficiary anchor); v2.4: money as plain digits, rationale is the reason not the achievement; v2.3: national bodies carry their country; v2.2 (Charity pilot): planned closing and template dates excluded, AfDB numbers and unit codes; v2.1: countries, explicit start; v2.0: one module per document
+PROMPT_VERSION <- "s1-v3.4"   # v3.4 (17 Nov 2026, before test run 4): the quote of a result must contain its value (test run 3: 400868 for a printed 40,868, a computed 3 hours, quotes that held only the label of a table row). v3.3 (17 Nov 2026, after test run 2): the results task asks for ALL results, quantitative and stated without a number (it opened with "all quantitative", and the model returned 5 text-only results for 9 documents); a printed zero against a target is kept. v3.2 (17 Nov 2026, after the pilot v2 test run): a result says what it is part of (a slice of a printed total, another measure of the same thing, a conflicting figure), so parts are rows without being counted twice; results stated without a number are kept when they are real achievements; results are looked for beyond the table; works by partners and completion rates are not results; beneficiary and GESI entries whose quote is not on the page are dropped. v3.1 (17 Nov 2026, pilot v2 review): every beneficiary group carries its own quote and page; a population with no group named is recorded as such; GEF forms: budget = grant + co-financing anticipated, disbursed = disbursement + co-financing materialised, partial figures flagged; evaluation matrices under other column names are found. v3.0 (16 Nov 2026): the 11 November template. Every result is its own row (session1_results_*.csv), with baseline, target, year, the qualifier the document puts on the figure and any sub-group values; the three headline slots are gone. Rationale split into climatic and non-climatic passages plus the objective statement (for adaptation_framing); a GESI group of its own (who is targeted, what was done, verbatim); the label the document puts on its budget figure and the year it refers to; the countries named and whether the location count is approximate; the status statement. Keyword counts of the whole text (gender, finance, climate) travel with the row so that "not reported" is only written where the document is silent. v2.7 (30 Sep 2026): evidence travels with every value, for the consultant QC workbooks. A page per field across identity, geography and finance (pg1()); start_year_evidence/closure_year_evidence renamed to _quote; the money fields carry the document's own wording (budget_total_stated and friends) so an expanded figure like 1710000 is checkable against "UA 1.71 million" on the page; GESI gets a quote and a page; the fact-check verdict rides on the row as <field>_check instead of only in verify_*.csv; catalogue and code-derived values carry a _provenance string so no QC hover is ever blank. v2.6 (29 Sep 2026): result values keep their decimals (3.6 stays 3.6, 12.5 stays 12.5); v2.5 (28 Sep 2026): headline results rule (reach, physical, effect; eligibility, category, beneficiary anchor); v2.4: money as plain digits, rationale is the reason not the achievement; v2.3: national bodies carry their country; v2.2 (Charity pilot): planned closing and template dates excluded, AfDB numbers and unit codes; v2.1: countries, explicit start; v2.0: one module per document
 # family (R/05_extract/families/*.R). The shared prompt keeps only the rules
 # that hold for every family; each module adds where its fields sit, what its
 # results table's columns are called, its actor roles, its currency and its
@@ -53,13 +53,18 @@ PROMPT_VERSION <- "s1-v2.7"   # v2.7 (30 Sep 2026): evidence travels with every 
 # notes multi-scale work); the start year is recorded only when stated
 # explicitly, never taken from an implementation period.
 MODEL_TAG <- gsub("[^a-z0-9]+", "-", tolower(MODEL))   # for output file names
+# EXTRACT_REPLAY=<folder of raw s1_*.json>: no model call at all. Each group's
+# answer is read from the saved JSON of an earlier run, so the code after the
+# model (gate, fold, fact-check, output) can be tested for free. A group with
+# no saved answer is skipped, as a failed call would be.
+REPLAY <- Sys.getenv("EXTRACT_REPLAY", "")
 # .Renviron lives in the OneDrive-redirected Documents folder; a shell that
 # overrides HOME (e.g. Git Bash) makes R miss it, so load it explicitly
 if (!nzchar(Sys.getenv("OPENAI_API_KEY")))
   for (p in c(file.path(Sys.getenv("OneDrive"), "Documents", ".Renviron"),
               file.path(Sys.getenv("USERPROFILE"), "Documents", ".Renviron")))
     if (file.exists(p)) { readRenviron(p); break }
-stopifnot("OPENAI_API_KEY not set" = nzchar(Sys.getenv("OPENAI_API_KEY")))
+stopifnot("OPENAI_API_KEY not set" = nzchar(Sys.getenv("OPENAI_API_KEY")) || nzchar(REPLAY))
 
 GL <- "C:/Users/mlolita/OneDrive - CGIAR/WP2_Evidence Synthesis/Grey Literature"
 GOLD_P001 <- file.path(GL, "03_Documents/pilot/gold_set_P001-P010/P001",
@@ -88,7 +93,7 @@ REPO <- if (length(full)) normalizePath(file.path(dirname(sub("^--file=", "", fu
 OUT_DIR <- Sys.getenv("EXTRACT_OUT_DIR", file.path(REPO, "outputs", "extraction"))
 source(file.path(REPO, "R", "00_shared", "paths.R"))          # safe_name(): project codes are not filename-safe
 source(file.path(REPO, "R", "00_shared", "clean_fields.R"))
-source(file.path(REPO, "R", "00_shared", "results_rank.R"))   # choose_headline(): the three headline results
+source(file.path(REPO, "R", "00_shared", "results_rank.R"))   # results_gate(): what is not a result
 source(file.path(REPO, "R", "00_shared", "rf_table.R"))
 source(file.path(REPO, "R", "00_shared", "doc_families.R"))
 RAW_DIR <- file.path(OUT_DIR, "raw")
@@ -125,74 +130,10 @@ DOC_INDEX <- local({
 })
 
 # ------------------------------------------------ family modules (routing) --
-# A source is not a family. The shared detector (00_shared/doc_families.R)
-# names the family from the cover; each family has a module under
-# R/05_extract/families/ that says which pages to keep, where its results
-# table is and what its columns are called, and what to add to each prompt.
-FAMILIES_DIR <- file.path(REPO, "R", "05_extract", "families")
-load_module <- function(id) {
-  f <- file.path(FAMILIES_DIR, paste0(id, ".R"))
-  if (!file.exists(f)) f <- file.path(FAMILIES_DIR, "generic.R")
-  env <- new.env(parent = globalenv())
-  sys.source(f, envir = env)
-  get("MODULE", envir = env)
-}
-module_for <- function(pages, family_hint = "") {
-  fam <- if (nzchar(family_hint) && family_hint %in% FAMILY_IDS) family_hint
-         else detect_family(pages)$family
-  mod_id <- family_info(fam)$module
-  if (identical(mod_id, "none")) {
-    cat("  note: family", fam, "is a progress document or worksheet; read generically\n")
-    mod_id <- "generic"
-  }
-  m <- load_module(mod_id); m$family <- fam; m
-}
-
-# Long documents are cut to the pages the module names, keeping the original
-# [page N] numbers so citations and the fact-check stay valid. Short documents
-# and modules without a page map keep every page.
-select_pages <- function(pages, module, focus = "") {
-  n <- length(pages)
-  limit <- if (is.null(module$long_doc_pages)) 100 else module$long_doc_pages
-  if (is.null(module$keep_pages) || n <= limit) return(rep(TRUE, n))
-  keep <- module$keep_pages(pages, focus)
-  keep[seq_len(min(12, n))] <- TRUE            # cover, identification block, TOC
-  keep
-}
-
-# ------------------------------------------ results-table pages (per family) --
-# The pages handed to rf_table.R and attached as images. Where the table sits
-# differs by family: an annex at the end (World Bank), the body once (AfDB),
-# or wherever the most column roles are named together (evaluator-written).
-RF_MAX_IMG <- 10
-rf_role_count <- function(low) vapply(low, function(t) sum(c(
-  grepl("baseline|r.f.rence|situation de", t),
-  grepl("target|cible|objectif vis", t),
-  grepl("actual|achiev|most recent|level at|midterm level|r.alis|atteint|total actual", t),
-  grepl("indicator|indicateur", t))), integer(1), USE.NAMES = FALSE)
-rf_pages <- function(pages, module) {
-  low <- tolower(pages); rf <- module$rf
-  hits <- grep(rf$patterns, low)
-  if (!length(hits)) return(integer(0))
-  roles <- rf_role_count(low)
-  if (identical(rf$prefer, "first")) {
-    start <- hits[1]
-    win <- seq(start, min(length(pages), start + RF_MAX_IMG - 1))
-    return(win[win == start | roles[win] >= 2 | win %in% hits])
-  }
-  if (identical(rf$prefer, "dense")) {
-    cand <- hits[roles[hits] >= 3]
-    if (!length(cand)) cand <- hits
-    return(sort(head(cand[order(-roles[cand], cand)], RF_MAX_IMG)))
-  }
-  ann <- if (!is.null(rf$annex_start)) grep(rf$annex_start, low) else integer(0)
-  start <- if (length(ann)) ann[length(ann)] else hits[length(hits)]
-  win <- seq(start, min(length(pages), start + RF_MAX_IMG - 1))
-  extra <- if (!is.null(rf$extra_pages)) {
-    e <- grep(rf$extra_pages, low); head(e[e >= start], 3)
-  } else integer(0)
-  sort(unique(c(win, extra)))
-}
+# the family modules (which pages to keep, where the results table is, what to
+# add to each prompt) live in 00_shared/family_modules.R, shared with
+# extract_interventions.R
+source(file.path(REPO, "R", "00_shared", "family_modules.R"))
 
 build_doc_text <- function(pages, sel) {
   txt <- paste0("[page ", which(sel), "]\n", pages[sel], collapse = "\n\n")
@@ -239,6 +180,7 @@ identity = list(
     project_id     = type_string("The publisher's project identifier exactly as printed IN THIS DOCUMENT, in the form the family note gives. Empty if none printed."),
     project_lead_name = type_string("NAME of the ORGANISATION leading the project, as the document names it (often the implementing agency or publisher; the family note names the role). Never an internal department, global practice, division or regional unit of an organisation — name the organisation itself. An organisation that both commissions and delivers the work is the lead AND an implementor: record it in both places. A NATIONAL body (ministry, department, directorate, agency, authority, government, national institute or fund) is written WITH ITS COUNTRY after a comma, the way the registry writes it: 'Ministry of Agriculture and Food Security, Malawi', 'Environment Protection Agency, Sierra Leone', 'Government of Mozambique'. Take the country the project is implemented in; never leave a national body without its country, and never invent one for an international organisation."),
     publication_year = type_string("Year the source document was published (front page, 'Date of report', submission date). NEVER a template or form version date printed in a header or footer, such as 'GEF 7 Core Indicators, March 2019 (revised)' or 'Version 2.1, 2018'. Empty if the document carries no date of its own."),
+    publication_date_stated = type_string("The document's own date EXACTLY as printed (cover, 'Date of report', submission date), e.g. '10/01/2023', 'May 31, 2024', 'July, 2024'. Empty when only a year is printed. Never a template or form version date."),
     start_year     = type_string("Year the project ACTUALLY started per the document. Look in the dates block the family note names (Key Dates, Project data, Project Information Table, Relevant Dates): 'Approval', 'Effectiveness', 'entry into force', 'signature', 'officially launched', French 'mise en vigueur'. Never design/concept/endorsement years, and NEVER an extension approval or revised-closing decision date. If no formal date is stated but the document gives an explicit implementation period ('implemented between 2017 and 2022'), use its first year. A prose statement of when work began also counts: 'under implementation since 2018', 'running since 2018', 'operational since 2018'. Empty only if none of these is stated."),
     start_year_quote = type_string("Short exact quote stating the start (e.g. 'Approval 29-Apr-2014', 'Effectiveness date: 12 March 2017'), with its wording unchanged. An implementation period alone ('implemented between 2017 and 2022') is NOT a start statement: leave start_year and this field empty and put the period in implementation_period."),
     start_year_page = pg1("the start statement quoted above"),
@@ -247,6 +189,8 @@ identity = list(
     closure_year_page = pg1("the closing statement quoted above"),
     implementation_period = type_string("The implementation period exactly as the document states it, e.g. '2017-2022' or 'implemented between 2017 and 2022', if any such statement exists. Empty otherwise."),
     document_type_stated = type_string("The document's OWN designation of itself, verbatim (e.g. 'Implementation Completion and Results Report', 'Project Performance Evaluation Report', 'Mid-term evaluation of the project ...')."),
+    status_stated  = type_string("Short exact quote saying whether the project has closed or is still running at the time of the document ('the project closed on 30 June 2019', 'actual closing date', 'implementation is ongoing', 'at mid-term'). Empty if the document does not say."),
+    status_page    = pg1("the status statement quoted above"),
     resource_id    = type_string("The DOCUMENT's own report/document number as printed, in the form the family note gives. NEVER a grant, loan or trust-fund account number (TF-..., IDA-..., 2100155...), never internal department/routing codes (RDGW/AHAI), never bare date codes. Empty if none."),
     # one page per field, so a checker lands on the line rather than on the
     # group's page range
@@ -265,8 +209,10 @@ geography = list(
     "aggregate location lists that appear in different sections."),
   type = type_object(
     scope_stated   = type_string("Exact quote of the document's own statement of geographic scope/coverage (e.g. 'The study's geographical scope was nationwide' or the countries list)."),
-    location_count = type_string("A BARE NUMBER and nothing else - digits only, no words, no '~', no 'N/A', no unit. It is the number of DISTINCT AFRICAN COUNTRIES in which the project implemented activities, as the document names them. A project in one country is 1. Count a country once. Countries outside Africa are NOT counted here: name them in location_notes (the template keeps the scope beyond Africa there). Do NOT count districts, villages, sites or provinces here: they belong in location_notes. Do NOT count countries that only appear as context, comparison, mission destinations, event venues or partner headquarters. NEVER count the evaluation's own fieldwork: focus groups, interviews, survey rounds and respondent groups are not places. Leave empty only when the document truly never names where the project worked."),
-    location_count_basis = type_string("One sentence naming the countries counted and where the list is (pages), so the count can be checked."),
+    location_count = type_string("A BARE NUMBER and nothing else - digits only, no words, no '~', no 'N/A', no unit. It is the number of DISTINCT LOCATIONS IN AFRICA where the project implemented interventions (template of 11 Nov 2026), at the finest level the document counts or lists for the whole project: '40 villages' -> 40; '12 districts in 3 countries' -> 12; a project whose places are only countries -> the number of countries. If the document gives the number only approximately ('about 40 villages') write 40 and put the qualifying word in location_count_qualifier. Count a place once. Places outside Africa are NOT counted: name them in location_notes. Do NOT count places that only appear as context, comparison, mission destinations, event venues or partner headquarters. NEVER count the evaluation's own fieldwork: focus groups, interviews, survey rounds and respondent groups are not places. Leave empty when the document never gives a number of places and never lists them."),
+    location_count_basis = type_string("One sentence naming the places counted, their level (villages, districts, countries) and where the list or number is (pages), so the count can be checked."),
+    countries_stated = type_array(items = type_string(), description = "The NAMES of the African countries where the project implemented activities, one entry per country, as the document names them. The same countries location_count counts. Empty array if none named."),
+    location_count_qualifier = type_string("If the document gives the number of places only approximately, the qualifying word(s) exactly as printed: 'about', 'over', 'more than', 'some', 'approximately', 'environ'. Empty when the count is exact or no count is given."),
     location_notes = type_string(paste(
       "ALWAYS fill this, and it MUST account for the number in location_count.",
       "Give a VERBATIM sentence, phrase or list from the document naming where",
@@ -289,64 +235,124 @@ geography = list(
     source_pages   = pg())),
 
 rationale = list(
-  task = "Extract why the project was implemented and who it targets, verbatim.",
+  task = "Extract why the project was implemented, what it set out to do and who it targets, verbatim.",
   type = type_object(
+    rationale_climate = type_string(paste(
+      "The CLIMATIC hazards, stressors or climate-related benefits that justified",
+      "the project, IN THE DOCUMENT'S OWN WORDS: drought, rainfall variability,",
+      "flooding, heat, cyclones and storms, sea-level rise, climate-driven pests",
+      "and diseases, or a climate-related benefit such as water security under",
+      "variable rainfall. Copy the sentence or sentences EXACTLY as printed; if",
+      "the drivers sit in two places, quote both and join them with ' ... ', each",
+      "part word for word. Up to 100 words. This text is machine-checked against",
+      "the page. It is the situation BEFORE the project, never what the project",
+      "achieved. EMPTY if the document names no climatic driver.")),
+    rationale_climate_page = pg1("the climatic passage quoted above"),
+    rationale_nonclimate = type_string(paste(
+      "The NON-CLIMATIC stressors or benefits that justified the project, IN THE",
+      "DOCUMENT'S OWN WORDS: poverty, food and nutrition insecurity, land",
+      "degradation, soil fertility loss, overexploitation, weak market access,",
+      "insecure tenure, weak institutions or extension, conflict, population",
+      "pressure, gender gaps. Same rules: copied exactly, parts joined with",
+      "' ... ', up to 100 words, the situation before the project. EMPTY if the",
+      "document names none.")),
+    rationale_nonclimate_page = pg1("the non-climatic passage quoted above"),
     rationale_project = type_string(paste(
-      "WHY the project was needed, IN THE DOCUMENT'S OWN WORDS.",
-      "This is the REASON the project was designed: the problem, hazard or",
-      "need that existed BEFORE the project. It is never what the project",
-      "achieved, delivered or exceeded.",
-      "Copy the sentence or sentences that state the problem, EXACTLY as",
-      "printed, word for word. Do NOT rewrite, summarise, translate, tidy or",
-      "recombine them into a sentence of your own, and do not add words to",
-      "make them fit this field. This text is machine-checked against the page.",
-      "Choose the passage that gives the context-specific hazards, stressors",
-      "and pain points, and the perceived benefits, up to 100 words.",
-      "If two separate passages are needed to cover the climatic and the",
-      "non-climatic drivers, quote both and join them with ' ... ', each part",
-      "still word for word.",
-      "If a passage is longer than 100 words, quote its most relevant part",
-      "exactly and mark the cut with '...'.",
-      "CLIMATIC drivers to look for: drought, rainfall variability, flooding,",
-      "temperature, cyclones, sea-level rise, climate-linked pests and disease.",
-      "NON-CLIMATIC: land degradation, soil fertility loss, overexploitation,",
-      "food and nutrition insecurity, poverty, weak market access, insecure",
-      "tenure, weak institutions or extension, gender gaps.",
-      "NEVER put here: the project's objectives or components, the activities",
-      "it carried out, who funded or implemented it, or its results. A",
-      "sentence starting 'To improve...', 'The project supported...' or 'The",
-      "project has achieved its objectives in...' is the wrong content unless",
-      "the document itself uses those words to describe the problem. If the",
-      "document states no reason at all, leave the field EMPTY rather than",
-      "quoting an achievement or an objective.")),
+      "The document's OWN overall justification of the project, copied exactly:",
+      "the passage that says why the project was needed, ideally the one that",
+      "links climatic and non-climatic drivers ('recurrent drought worsens land",
+      "degradation and poverty'). Word for word, up to 100 words, parts joined",
+      "with ' ... '. NEVER the project's objectives, components, activities,",
+      "funders or results. EMPTY if the document states no reason.")),
     rationale_project_page = type_integer("Page number where the quoted rationale passage appears."),
+    objective_stated = type_string(paste(
+      "The project's development objective or goal EXACTLY as printed (the",
+      "'project development objective', 'objective', 'goal', 'objectif",
+      "global'). One statement, word for word. It shows whether adaptation or",
+      "climate resilience is a stated objective. Empty if none is printed.")),
+    objective_page = pg1("the objective statement"),
     target_beneficiary_stated = type_string(paste(
       "EXACT quote (verbatim, machine-checkable) of the passage naming who the",
       "project ULTIMATELY benefits. Ministries, agencies, programme teams,",
       "staff and researchers are the channel, not the beneficiary: when the",
       "project works through institutions, quote the passage that says who",
-      "that is for - the objective or goal statement ('to improve the",
-      "livelihoods of the rural population of SSA'), the direct-beneficiary",
+      "that is for - the objective or goal statement, the direct-beneficiary",
       "indicator, or the stated target group. Quote the institution instead",
       "only when the document never names an end group.",
       "EVIDENCE, NOT INFERENCE: the passage must SHOW this group benefiting -",
       "reached, trained, supported, served, targeted, received, or counted as",
       "beneficiaries. A group merely mentioned in the document is not enough.",
-      "Documents usually say this outright, so look for it: a 'direct project",
-      "beneficiaries' indicator in the results framework, a beneficiary table",
-      "or count (often disaggregated by sex or youth), a 'the project",
-      "targets/serves/reaches X' sentence, or the target group named in the",
-      "objectives. Quote the clearest of those.",
       "If no passage shows who benefited, leave this EMPTY rather than assume.")),
     target_beneficiary_page = type_integer("Page of that quote."),
-    GESI_project = type_string("Summary of gender-equality and social-inclusion content as presented (management, design, results, disaggregation, indigenous communities, local knowledge). If the document says nothing about gender or social inclusion, write exactly: The document does not address gender equality or social inclusion. Never leave this empty."),
-    GESI_project_quote = type_string("Short exact quote from the document's own gender or social-inclusion text, so the summary above can be checked against a page. Empty when the document says nothing on the subject."),
+    # v3.1: one quote per group, as for the GESI groups. A list of groups
+    # against a single sentence that names none of them was the fault found on
+    # the Morocco project (17 Nov 2026).
+    target_groups_stated = type_array(description = paste(
+      "EVERY beneficiary group the document EXPLICITLY names as targeted or as",
+      "receiving the project's support, one entry per group, in the document's",
+      "words ('smallholder farmers', 'women', 'youth', 'pastoralists', 'farmer",
+      "groups'). Each entry needs its own quote: a group you cannot quote is",
+      "not entered. Do not add groups because they are typical of such a",
+      "project. Keep the document's word: 'farmers' stays 'farmers', never",
+      "'smallholder farmers' unless the document says smallholder or",
+      "small-scale. When the document only speaks of the population, the",
+      "inhabitants, people or beneficiaries WITHOUT naming a group, give ONE",
+      "entry with group 'no group named' and quote that sentence. Empty array",
+      "if the document says nothing about who benefits."),
+      items = type_object(
+        group = type_string("The group as the document names it, or 'no group named'."),
+        quote = type_string("Short exact quote showing this group is targeted or reached."),
+        page  = type_integer("Page of the quote."))),
+    source_pages = pg())),
+
+gesi = list(
+  task = paste(
+    "Extract how the project addressed gender equality and social inclusion",
+    "(GESI), verbatim. Read the whole document: design, targeting, management,",
+    "results tables, disaggregated indicators, gender sections and annexes."),
+  type = type_object(
+    GESI_groups_stated = type_array(description = paste(
+      "Social groups the document EXPLICITLY targets from an inclusion",
+      "perspective (women, youth, widows, people with disabilities, indigenous",
+      "peoples, pastoralists, landless farmers, migrants or displaced people,",
+      "people in remote or conflict-affected areas...). One entry per group.",
+      "Empty array if none."),
+      items = type_object(
+        group = type_string("The group as the document names it."),
+        quote = type_string("Short exact quote showing the group is targeted."),
+        page  = type_integer("Page of the quote."))),
+    GESI_approaches_stated = type_array(description = paste(
+      "Each WAY the project addressed GESI, one entry per measure, as the",
+      "document describes it: a gender analysis or GESI strategy or action plan;",
+      "quotas or targets ('40% of beneficiaries women'); sex- or age-",
+      "disaggregated indicators; a gender specialist or GESI budget; women-only",
+      "groups or targeted mobilisation; training adapted to target groups;",
+      "credit, inputs or assets for women or youth; land or water rights;",
+      "women or youth in committees and boards; household dialogue or norms",
+      "work; jobs or enterprises for target groups; time-saving measures or",
+      "childcare; local or indigenous knowledge; inclusive policies; results",
+      "reported for women, youth or marginalised groups. Empty array if none."),
+      items = type_object(
+        approach = type_string("The measure in the document's words, short."),
+        quote = type_string("Short exact quote describing it."),
+        page  = type_integer("Page of the quote."))),
+    GESI_project = type_string(paste(
+      "Summary of what the project did on gender and social inclusion, for whom",
+      "and how, and any GESI results with their figures, as the document",
+      "presents them (name and findings of a gender analysis, targets,",
+      "measures, figures for specific groups and the definitions used, e.g. the",
+      "youth age range). If the document says nothing about gender or social",
+      "inclusion, write exactly: The document does not address gender equality",
+      "or social inclusion.")),
+    GESI_project_quote = type_string("Short exact quote from the document's own gender or social-inclusion text, so the summary can be checked against a page. Empty when the document says nothing on the subject."),
     GESI_project_page = pg1("the gender or social-inclusion passage quoted above"),
     source_pages = pg())),
 
 results = list(
   task = paste(
-    "Extract ALL quantitative project-level ACTUAL results, exhaustively.",
+    "Extract ALL the project's ACTUAL results, exhaustively: every achieved",
+    "figure, AND every achievement the document states without a figure (see",
+    "RESULTS WITHOUT A NUMBER below).",
     "Check the results table first; the family note says where it is and what",
     "its columns are called.",
     "SHORTFALLS AND NON-DELIVERY COUNT AS RESULTS AND ARE OFTEN MISSED.",
@@ -397,7 +403,40 @@ results = list(
     "report the real count. When the executive summary and the table disagree",
     "on a figure, report the table's figure and put the other in result_notes.",
     "In a mid-term review report the latest progress values and write",
-    "'mid-term value' in scope."),
+    "'mid-term value' in scope.",
+    "BEYOND THE TABLE: the most important results are often NOT in the",
+    "indicator table. After the table, read the achievement or efficacy",
+    "narrative, the impact chapter, the boxes, and the annexes that analyse",
+    "results (efficiency or economic analysis text, the borrower's or",
+    "implementer's own report, impact evaluation findings) and report every",
+    "achieved result stated there: a yield or income change, a comparison with",
+    "non-beneficiaries, a headline beneficiary total, a time or cost saving.",
+    "ONE ENTRY PER REPORTED FIGURE, AND SAY HOW ENTRIES RELATE (relation and",
+    "part_of): when the document prints a TOTAL and its PARTS (545 people",
+    "trained: 75 PhD, 97 MSc, 374 short courses; 663,200 beneficiaries, 55%",
+    "women), give the total as one entry and each part as its own entry with",
+    "relation 'part of' and part_of = the metric_stated of the total, copied",
+    "exactly as you wrote it. When the SAME thing is measured a second way (49",
+    "khettaras over 8,800 m), the second measure is 'other measure of' the",
+    "first. When the document gives TWO DIFFERENT VALUES for the same result in",
+    "two places, enter both, the second as 'conflicting figure for' the first.",
+    "A figure quoted again in the summary is NOT a new entry: enter each result",
+    "once. Never compute a total the document does not print. Different things",
+    "(the yield of sorghum and the yield of millet) are separate results with",
+    "relation empty.",
+    "RESULTS WITHOUT A NUMBER: enter a result that the document states as",
+    "ACHIEVED but gives no figure for (an institution created and working, a",
+    "law adopted, a system in operation, a practice now used, a facility that",
+    "is NOT working, an activity that was NOT delivered) with value empty and",
+    "qualitative 'yes', and quote it exactly. It must be something that",
+    "happened. NEVER a target, a plan, an intention, an expectation, an",
+    "activity still under way, a recommendation, a lesson, a rating, or a",
+    "general statement of benefit with nothing specific delivered. When in",
+    "doubt, leave it out.",
+    "NOT THE PROJECT'S RESULTS: works or outputs the document attributes to",
+    "partners outside the project ('leverage effect', 'outside those",
+    "programmed', replication by others), and rates of completion ('95%",
+    "physical implementation', '14 of 15 outputs achieved')."),
   type = type_object(
     results = type_array(description = "One entry per distinct quantitative actual result.",
       items = type_object(
@@ -417,7 +456,23 @@ results = list(
         in_summary = type_enum(values = c("yes", "no"),
           description = "yes = the figure is also quoted in the executive summary, the achievement or efficacy narrative or the justification of the outcome rating; no = it appears only in a table or annex."),
         scope  = type_string("Denominator/coverage: which component, geography, whole program or one country, unique or aggregated counts; 'mid-term value' in a mid-term review. One short phrase."),
-        page   = type_integer("Page where the actual value is stated.")
+        page   = type_integer("Page where the actual value is stated."),
+        # v3.0: every result becomes its own row of the intervention sheet,
+        # so it carries what that row asks for
+        result_quote = type_string("The indicator row or sentence that states this result, copied EXACTLY as printed (up to 40 words), so a reader finds it on the page. The quote MUST contain the value itself, as printed: for a table row copy the label WITH its cells, not the label alone; never give a value you computed, and never a quote that states a different figure."),
+        value_qualifier = type_string("The qualifying word(s) the document puts on the figure, exactly as printed: 'about', 'over', 'more than', 'nearly', 'approximately', 'estimated', 'environ'. Empty when the figure is exact."),
+        baseline = type_string("The BASELINE value of the same indicator as digits (same rules as value), when the document gives one. Empty otherwise."),
+        target = type_string("The TARGET value of the same indicator as digits (the end or revised target the achievement is measured against), when given. Empty otherwise."),
+        year = type_string("The year the value was measured or reported, as printed beside it ('2019', 'Dec 2021' -> 2021). Empty if the document gives none for this figure."),
+        disaggregated = type_string("Values of this same result for specific groups, as the document gives them, as 'group: value' pairs joined by '; ' with the groups named as in the document ('women: 6400; youth: 2100'). Empty if none."),
+        methodology_stated = type_string("HOW this result was measured, in the document's words (survey, monitoring data, field visits, remote sensing, interviews...), short. Empty if not stated."),
+        evidence_source_stated = type_string("The data or documents the figure comes from, as named (M&E database, progress reports, endline survey, field reports). Empty if not stated."),
+        qualitative = type_enum(values = c("no", "yes"),
+          description = "yes = a result the document states as achieved WITHOUT a figure (value empty, result_quote filled); no = a result with a number."),
+        relation = type_enum(values = c("", "part of", "other measure of", "conflicting figure for"),
+          description = "Empty for a result that stands on its own. 'part of' = a slice of a total the document prints (by sex, type, place); 'other measure of' = the same thing measured another way; 'conflicting figure for' = a second, different value the document gives for the same result."),
+        part_of = type_string("When relation is not empty: the metric_stated of the result this entry belongs to, copied EXACTLY as you wrote it in that entry. Empty otherwise."),
+        component = type_string("The component, output, activity or intervention this indicator belongs to, in the document's words ('Component 2: Sustainable land management', 'irrigation schemes'). Empty when it is a project-wide indicator or the document does not say.")
       )),
     result_notes = type_string("Caveats changing how the numbers read (double counting, data quality, contradictions) plus notable failed indicators, briefly. Empty if none."),
     source_pages = pg())),
@@ -444,6 +499,10 @@ finance = list(
     currency_page            = pg1("the currency as printed"),
     instrument_page          = pg1("the financing instrument wording"),
     currency     = type_string("ISO currency code, e.g. 'USD', 'EUR', 'UA'."),
+    budget_basis_stated = type_string("The label the document puts on the figure in budget_total, exactly as printed: 'Total project cost at appraisal', 'Original commitment', 'Revised amount', 'Actual project cost', 'Estimated cost', 'Approved financing'. Empty if the figure carries no label."),
+    budget_year = type_string("The YEAR the budget figures refer to, as the document dates them (the approval year for an approved amount, the closing year for an actual cost, the year of the financing table). Digits only. Empty if the document gives no date for the figures."),
+    budget_year_quote = type_string("Short exact quote dating the figures (e.g. 'Approval Date 29-Apr-2014', 'as at 31 December 2021'). Empty if budget_year is empty."),
+    budget_year_page = pg1("the dating of the budget figures"),
     instrument_stated = type_string("EXACT wording of the financing instrument(s) from the title page or financing table, verbatim (the family note says where it is printed)."),
     funding_mechanism_portion = type_string("INSTRUMENT-TYPE mix (grant/loan/investment/other — never fund or account names) WITH PERCENTAGES in parentheses joined by ' + ', per the template format: 'grant (40%) + loan (40%) + other-in-kind contribution (20%)'. Compute percentages from stated amounts when the document gives amounts but no percentages. Empty if the split cannot be established."),
     funder_names      = type_array(items = type_string(), description = "NAMES of all funding ORGANISATIONS incl. named trust funds and co-financiers, as the document names them. Never account/grant numbers like 'TF-17015' or 'IDA-52030', and never financing-table row labels or generic categories in any language ('Borrower/Recipient', 'Local Beneficiaries', 'Bilateral Agencies', 'GOUVERNEMENT/BENEFICIAIRE', 'CONTREPARTIE') - only actual named organisations (a named government like 'Government of Benin' counts). A NATIONAL body (ministry, department, directorate, agency, authority, government, national institute or fund) is written WITH ITS COUNTRY after a comma, the way the registry writes it: 'Ministry of Agriculture and Food Security, Malawi', 'Environment Protection Agency, Sierra Leone', 'Government of Mozambique'. Take the country the project is implemented in; never leave a national body without its country, and never invent one for an international organisation."),
@@ -452,110 +511,76 @@ finance = list(
     source_pages = pg()))
 )
 
-# ---------------------------------------------------- result ranking (code) --
-# A headcount tells you how big a project was; an outcome tells you whether it
-# worked. The synthesis exists to answer the second, so reach must not outrank
-# the project's own objective indicator. The old +10 for "beneficiar" did
-# exactly that: on holdout H002 it recorded 313,981 beneficiaries and dropped
-# the project's two PDO indicators, coffee productivity (1.20) and quality
-# share (65.93%), which are what the project was for.
-is_reach <- function(r) grepl(
-  paste0("beneficiar|people reached|persons reached|farmers reached|",
-         "households reached|reached with|participants"),
-  tolower(paste(r$metric_stated, r$unit_stated)))
-
-# Two slots must not describe one indicator. H009 spent all three on 438,291
-# total / 214,763 male / 223,528 female; P010 on the programme total plus
-# Malawi's share of it. That is one result with a breakdown, not three results.
-metric_key <- function(r) {
-  k <- tolower(paste(r$metric_stated, collapse = " "))
-  k <- gsub("[(][^)]*[)]", " ", k)
-  k <- gsub(paste0("- *(of which|male|female|men|women|total|regional|national|",
-                   "overall|cumulative|disaggregated).*$"), " ", k)
-  k <- gsub("[^a-z ]", " ", k)
-  k <- trimws(gsub(" +", " ", k))
-  substr(k, 1, 42)
-}
-
-rank_results <- function(rl) {
-  if (!length(rl)) return(rl)
-  score <- vapply(rl, function(r) {
-    s <- 0
-    if (identical(r$indicator_level, "outcome")) s <- s + 100
-    if (identical(r$indicator_level, "output")) s <- s + 50
-    if (is_reach(r)) s <- s - 5
-    s
-  }, numeric(1))
-  rl[order(-score, seq_along(rl))]
-}
-
-# Fill the three slots: best first, never the same indicator twice, and at
-# least one outcome that is not a headcount whenever the document offers one.
-choose_three <- function(top) {
-  pick <- list(); seen <- character(0); spare <- list()
-  for (r in top) {
-    k <- metric_key(r)
-    if (nzchar(k) && k %in% seen) { spare[[length(spare) + 1L]] <- r; next }
-    pick[[length(pick) + 1L]] <- r; seen <- c(seen, k)
-    if (length(pick) == 3L) break
-  }
-  if (length(pick) && all(vapply(pick, is_reach, logical(1)))) {
-    alt <- Filter(function(r) !is_reach(r), c(top, spare))
-    if (length(alt)) pick[[length(pick)]] <- alt[[1]]
-  }
-  while (length(pick) < 3L && length(spare)) {
-    pick[[length(pick) + 1L]] <- spare[[1]]; spare <- spare[-1]
-  }
-  pick
-}
+# ------------------------------------------------------------ results (code) --
+# v3.0 (16 Nov 2026): the 11 November template has one row per RESULT, so the
+# three headline slots are gone. Every result the gate lets through becomes a
+# row of session1_results_<stamp>.csv, with its quote, baseline, target, year,
+# qualifier, sub-group values, method, evidence source and component. The
+# intervention extraction (extract_interventions.R) ties results to
+# interventions; harmonize_interventions.R joins the two and keeps the rest as
+# project-level results.
+# Only an ACHIEVED value is a result: a baseline or a target travels on the row
+# of the value it belongs to (baseline / target), and an estimate or a context
+# statistic is not a result at all.
+RESULT_FIELDS <- c("value", "metric_stated", "unit_stated", "indicator_level", "status",
+  "value_type", "category", "project_total", "in_summary", "scope", "page",
+  "result_quote", "value_qualifier", "baseline", "target", "year", "disaggregated",
+  "methodology_stated", "evidence_source_stated", "component",
+  "qualitative", "relation", "part_of")
+gv1 <- function(v) if (is.null(v) || !length(v) || is.na(v[1])) "" else trimws(as.character(v[1]))
 
 fold_results <- function(res, row, pages_txt = NULL) {
   rl <- res$results
   if (is.null(rl)) rl <- list()
   if (is.data.frame(rl)) rl <- lapply(seq_len(nrow(rl)), function(i) as.list(rl[i, ]))
-  # what is not a result (money, durations, dates, admin counts, ratings, place
-  # counts, AfDB dot-thousands misreads) is decided in R/00_shared/results_rank.R
-  # so that refold_results.R applies exactly the same gate to a finished run
+  n_raw <- length(rl)
+  # what is not a result (money that is not income, durations, dates, admin
+  # counts, ratings, place counts, AfDB dot-thousands misreads) is decided in
+  # R/00_shared/results_rank.R, shared with refold_results.R
   fm <- row$family_module; fm <- if (is.null(fm) || !length(fm) || is.na(fm[1])) "" else as.character(fm[1])
   rl <- results_gate(rl, fm, pages_txt)
-  # headline rule (survey of 50 documents, 28 Sep 2026; R/00_shared/results_rank.R):
-  # eligibility, then reach, main physical achievement, main measured effect,
-  # then fill from the framework. A small achieved value of a failed indicator
-  # is still the achieved value (18 ha of a 4,000 ha target); zeros stay out.
-  failed   <- Filter(function(r) identical(r$status, "not achieved"), rl)
-  chosen <- choose_headline(rl)
-  top    <- chosen$top
-  ranked <- c(top, chosen$rest)
-  for (i in 1:3) {
-    r <- if (length(top) >= i) top[[i]] else NULL
-    row[[paste0("result", i)]] <- if (is.null(r)) "" else as.character(r$value)
-    row[[paste0("result", i, "_metric_stated")]] <- if (is.null(r)) "" else as.character(r$metric_stated)
-    row[[paste0("result", i, "_unit_stated")]]   <- if (is.null(r)) "" else as.character(r$unit_stated)
-    row[[paste0("result", i, "_scope")]] <- if (is.null(r)) "" else as.character(r$scope)
-    row[[paste0("result", i, "_page")]]  <- if (is.null(r)) "" else as.character(r$page)
+  not_achieved_value <- function(r) {
+    vt <- tolower(gv1(r$value_type)); nzchar(vt) && vt != "achieved"
   }
-  # everything the three slots could not hold - including an indicator dropped
-  # because another slot already describes it - still belongs in the notes
-  rest <- Filter(function(r) !any(vapply(top, identical, logical(1), r)), ranked)
-  extra <- if (length(rest))
-    paste0("further results: ", paste(vapply(rest, function(r)
-      paste0(r$value, " ", r$metric_stated, " (", r$scope, ", p", r$page, ")"),
-      character(1)), collapse = "; ")) else ""
+  dropped_vt <- sum(vapply(rl, not_achieved_value, logical(1)))
+  rl <- Filter(Negate(not_achieved_value), rl)
+  df <- if (length(rl)) do.call(rbind, lapply(seq_along(rl), function(k) {
+    r <- rl[[k]]
+    d <- as.data.frame(as.list(setNames(vapply(RESULT_FIELDS, function(f) gv1(r[[f]]), character(1)),
+                                        RESULT_FIELDS)), stringsAsFactors = FALSE, check.names = FALSE)
+    d$result_no_doc <- as.character(k)
+    d
+  })) else NULL
+  if (!is.null(df)) {
+    # plain digits, decimals kept (team field rules); the unit keeps the
+    # document's wording, % for a percentage
+    for (k in seq_len(nrow(df))) {
+      for (vf in c("value", "baseline", "target")) {
+        if (!nzchar(df[[vf]][k])) next
+        cn <- clean_number(df[[vf]][k]); df[[vf]][k] <- cn$value
+      }
+      df$unit_stated[k] <- clean_unit(df$unit_stated[k], df$value[k])
+      y <- regmatches(df$year[k], regexpr("(19|20)[0-9]{2}", df$year[k]))
+      df$year[k] <- if (length(y)) y else ""
+    }
+  }
+  failed <- Filter(function(r) identical(gv1(r$status), "not achieved"), rl)
   fails <- if (length(failed))
     paste0("NOT achieved: ", paste(vapply(failed, function(r)
-      paste0(r$metric_stated, " (", r$value, ", p", r$page, ")"), character(1)),
+      paste0(gv1(r$metric_stated), " (", gv1(r$value), ", p", gv1(r$page), ")"), character(1)),
       collapse = "; ")) else ""
-  notes <- if (is.null(res$result_notes)) "" else as.character(res$result_notes)
-  row$result_notes <- paste(Filter(nzchar, c(notes, fails, extra)), collapse = " | ")
-  row$results_all_n <- as.character(length(rl))
-  # evidence_depth derived deterministically (protocol: 2 = results evidence)
-  row$evidence_depth <- if (length(rl)) "2" else "1"
-  # derived in code, so there is no page: say so rather than leave the QC
-  # hover empty
-  row$evidence_depth_provenance <- if (length(rl))
-    paste0("derived in code: ", length(rl), " result(s) found in the document, so depth 2")
+  notes <- gv1(res$result_notes)
+  row$result_notes <- paste(Filter(nzchar, c(notes, fails)), collapse = " | ")
+  row$results_all_n <- as.character(if (is.null(df)) 0L else nrow(df))
+  row$results_dropped_n <- as.character(n_raw - length(rl))
+  if (dropped_vt) row$results_dropped_note <- paste0(dropped_vt, " figure(s) were targets, baselines, plans, estimates or context statistics, not achieved values")
+  # evidence_depth derived deterministically (template: 2 = evidence on
+  # results, 1 = concrete interventions only)
+  row$evidence_depth <- if (!is.null(df)) "2" else "1"
+  row$evidence_depth_provenance <- if (!is.null(df))
+    paste0("derived in code: ", nrow(df), " result(s) found in the document, so depth 2")
     else "derived in code: no results found in the document, so depth 1"
-  row
+  list(row = row, results = df)
 }
 
 # ------------------------------------------------ verbatim fact-check (code) --
@@ -676,26 +701,51 @@ verify_doc <- function(row, raw, pages_txt, doc) {
       check_quote(raw$rationale$target_beneficiary_stated, tbp, pages_txt),
       "target_beneficiary_stated")
   # GESI is a summary, not a quote, so the quote beside it is what gets checked
-  gq <- as.character(raw$rationale$GESI_project_quote %||% "")
+  gsp <- as_pages(raw$gesi$source_pages)
+  gq <- as.character(raw$gesi$GESI_project_quote %||% "")
   if (nzchar(gq))
-    add("GESI_project_quote", check_quote(gq,
-        pg_or(raw$rationale$GESI_project_page, as_pages(raw$rationale$source_pages)),
+    add("GESI_project_quote", check_quote(gq, pg_or(raw$gesi$GESI_project_page, gsp),
         pages_txt), "GESI_project")
-  # the rationale must be the document's own words, so it is checked like any
-  # other quote; each ' ... '-joined part is checked separately
-  rp <- as_pages(raw$rationale$rationale_project_page)
-  if (!length(rp)) rp <- as_pages(raw$rationale$source_pages)
-  rq <- as.character(raw$rationale$rationale_project %||% "")
-  if (nzchar(rq)) {
+  # every targeted group and every measure carries its own quote and page
+  for (arr in c("GESI_groups_stated", "GESI_approaches_stated")) {
+    items <- raw$gesi[[arr]]
+    if (is.data.frame(items)) items <- lapply(seq_len(nrow(items)), function(i) as.list(items[i, ]))
+    st <- vapply(items %||% list(), function(it)
+      check_quote(as.character(it$quote %||% ""), pg_or(it$page, gsp), pages_txt), character(1))
+    fold_arr(arr, st)
+  }
+  # v3.1: the beneficiary groups are checked the same way, one quote each
+  tg <- raw$rationale$target_groups_stated
+  if (is.data.frame(tg)) tg <- lapply(seq_len(nrow(tg)), function(i) as.list(tg[i, ]))
+  if (is.list(tg) && length(tg) && !is.character(tg)) {
+    st <- vapply(tg, function(it) check_quote(as.character(it$quote %||% ""),
+      pg_or(it$page, as_pages(raw$rationale$source_pages)), pages_txt), character(1))
+    fold_arr("target_groups_stated", st)
+  }
+  # the rationale passages must be the document's own words, so each is
+  # checked like any other quote; ' ... '-joined parts are checked separately
+  joined <- function(field, page_field) {
+    rp <- as_pages(raw$rationale[[page_field]])
+    if (!length(rp) || rp[1] == 0) rp <- as_pages(raw$rationale$source_pages)
+    rq <- as.character(raw$rationale[[field]] %||% "")
+    if (!nzchar(rq)) return(invisible())
     parts <- trimws(strsplit(rq, "\\s*\\.{3}\\s*")[[1]])
     parts <- parts[nchar(parts) >= 12]
     if (!length(parts)) parts <- rq
     st <- vapply(parts, check_quote, character(1), rp, pages_txt, USE.NAMES = FALSE)
-    add("rationale_project",
+    add(field,
         if (all(st %in% c("verified", "verified_tokens (table)"))) "verified"
         else if (any(st == "NOT FOUND")) "NOT FOUND"
-        else st[1], "rationale_project")
+        else st[1], field)
   }
+  joined("rationale_project", "rationale_project_page")
+  joined("rationale_climate", "rationale_climate_page")
+  joined("rationale_nonclimate", "rationale_nonclimate_page")
+  add("objective_stated", check_quote(raw$rationale$objective_stated,
+      pg_or(raw$rationale$objective_page, as_pages(raw$rationale$source_pages)), pages_txt),
+      "objective_stated")
+  add("status_stated", check_quote(raw$identity$status_stated,
+      pg_or(raw$identity$status_page, idp), pages_txt), "status_stated")
   fnp <- as_pages(raw$finance$source_pages)
   # The money fields are expanded to full units, so the digits on the row are
   # not the string on the page. Check the document's own wording instead, and
@@ -714,23 +764,27 @@ verify_doc <- function(row, raw, pages_txt, doc) {
       pg_or(raw$finance$currency_page, fnp), pages_txt), "currency")
   add("instrument_stated", check_quote(raw$finance$instrument_stated,
       pg_or(raw$finance$instrument_page, fnp), pages_txt), "instrument_stated")
-  rl <- raw$results$results
-  if (is.data.frame(rl)) rl <- lapply(seq_len(nrow(rl)), function(i) as.list(rl[i, ]))
-  for (i in seq_along(rl)) {
-    r <- rl[[i]]
-    add(paste0("result_", i, ": ", substr(r$metric_stated, 1, 40)),
-        check_value(r$value, as_pages(r$page), pages_txt))
-  }
-  # Results are checked again against the THREE FOLDED SLOTS. The loop above
-  # walks the document's own order, while choose_headline() decides which three
-  # reach the row, so result_2 in the audit frame is not result2 on the row.
-  for (i in 1:3) {
-    val <- row[[paste0("result", i)]]
-    if (is.null(val) || !nzchar(as.character(val)[1])) next
-    chk[[paste0("result", i, "_check")]] <-
-      check_value(val, as_pages(row[[paste0("result", i, "_page")]]), pages_txt)
-  }
+  add("budget_year_quote", check_quote(raw$finance$budget_year_quote,
+      pg_or(raw$finance$budget_year_page, fnp), pages_txt), "budget_year")
+  # result values and quotes are checked on the result rows themselves
+  # (check_results() below), where each verdict sits beside its value
   list(long = do.call(rbind, v), checks = chk)
+}
+
+# the results file carries its own verdicts: the value against its page, the
+# quote against its page, and the baseline and target when given
+check_results <- function(df, pages_txt) {
+  if (is.null(df) || !nrow(df)) return(df)
+  as_p <- function(x) { p <- suppressWarnings(as.integer(x)); if (is.na(p) || p < 1) integer(0) else p }
+  df$value_check <- df$quote_check <- df$baseline_check <- df$target_check <- ""
+  for (k in seq_len(nrow(df))) {
+    p <- as_p(df$page[k])
+    df$value_check[k] <- if (length(p)) check_value(df$value[k], p, pages_txt) else "no page"
+    df$quote_check[k] <- if (length(p)) check_quote(df$result_quote[k], p, pages_txt) else "no page"
+    if (nzchar(df$baseline[k]) && length(p)) df$baseline_check[k] <- check_value(df$baseline[k], p, pages_txt)
+    if (nzchar(df$target[k]) && length(p)) df$target_check[k] <- check_value(df$target[k], p, pages_txt)
+  }
+  df
 }
 
 # -------------------------------------------------------------- extraction --
@@ -763,12 +817,18 @@ extract_doc <- function(pdf_path, focus = "", pcode = "", family = "", groups = 
     "ONLY for ", focus, ". Ignore every other program's rows, results and ",
     "financing. ") else ""
   raw <- list()
+  res_df <- NULL
   for (gname in names(groups)) {
     g <- groups[[gname]]
     prompt <- paste0("DOCUMENT (page-tagged):\n\n", doc$text,
                      "\n\n---\nTASK: ", focus_line, g$task, fam_note(gname))
     t0 <- Sys.time()
-    res <- tryCatch({
+    res <- if (nzchar(REPLAY)) tryCatch({
+      rf <- file.path(REPLAY, paste0("s1_", if (nzchar(pcode)) paste0(safe_name(pcode), "_") else "",
+                                     substr(doc_name, 1, 55), "_", gname, ".json"))
+      if (!file.exists(rf)) stop("no saved answer for this group (", basename(rf), ")")
+      jsonlite::read_json(rf, simplifyVector = TRUE)
+    }, error = function(e) e) else tryCatch({
       chat <- chat_openai(model = MODEL, system_prompt = sys_fam)
       imgs <- list()
       if (gname == "results") {
@@ -782,13 +842,7 @@ extract_doc <- function(pdf_path, focus = "", pcode = "", family = "", groups = 
                    error = function(e) character(0))
         if (length(tbl)) {
           cat("  rf-table   ", length(tbl), "indicator row(s) with named columns\n")
-          prompt <- paste0(prompt,
-            "\n\nINDICATOR TABLE, COLUMNS ALREADY RESOLVED (authoritative for these ",
-            "rows - the page text flattens these tables and loses which figure is ",
-            "which):\n", paste(tbl, collapse = "\n"),
-            "\n\nUse the value marked ACTUAL ACHIEVED as the result. Never use a ",
-            "baseline or a target as a result. An ACTUAL ACHIEVED of 0 IS a result ",
-            "- report it with status 'not achieved'.")
+          prompt <- paste0(prompt, rf_table_note(tbl, module))
         }
         for (p in if (isTRUE(module$rf$vision)) rfp else integer(0)) {
           png <- file.path(tempdir(), paste0("rf_", substr(digest_path(pdf_path), 1, 8),
@@ -821,9 +875,69 @@ extract_doc <- function(pdf_path, focus = "", pcode = "", family = "", groups = 
     }
     cat(sprintf("  %-10s ok (%ss)\n", gname, secs))
     raw[[gname]] <- res
-    write_json(res, file.path(RAW_DIR, paste0("s1_", if (nzchar(pcode)) paste0(safe_name(pcode), "_") else "", substr(doc_name, 1, 55),
+    if (!nzchar(REPLAY)) write_json(res, file.path(RAW_DIR, paste0("s1_", if (nzchar(pcode)) paste0(safe_name(pcode), "_") else "", substr(doc_name, 1, 55),
                "_", gname, ".json")), auto_unbox = TRUE, pretty = TRUE)   # project code first: focus projects sharing one document no longer overwrite each other; safe_name() because a corpus code carries a "source:" prefix and a colon cannot go in a Windows path
-    if (gname == "results") { row <- fold_results(res, row, doc$pages); next }
+    if (gname == "results") {
+      fr <- fold_results(res, row, doc$pages); row <- fr$row; res_df <- fr$results
+      next
+    }
+    if (gname == "rationale") {
+      # target groups: names in one field (what Session 2 maps), each group's
+      # quote and page beside it. A replayed v3.0 answer is a plain list of names.
+      items <- res$target_groups_stated
+      if (is.data.frame(items)) items <- lapply(seq_len(nrow(items)), function(i) as.list(items[i, ]))
+      if (is.character(items)) items <- lapply(items, function(x) list(group = x, quote = "", page = 0))
+      items <- items %||% list()
+      nm <- vapply(items, function(it) gv1(it$group), character(1))
+      qu <- vapply(items, function(it) gv1(it$quote), character(1))
+      pp <- vapply(items, function(it) gv1(it$page), character(1))
+      # v3.2: a group stands only when its own quote is found on the page
+      if (length(nm) && any(nzchar(qu))) {
+        okq <- vapply(seq_along(nm), function(i) !nzchar(qu[i]) ||
+          !identical(check_quote(qu[i], suppressWarnings(as.integer(pp[i])) %||% 0L, doc$pages), "NOT FOUND"), logical(1))
+        if (any(!okq)) row$target_groups_dropped <- paste(nm[!okq], collapse = "; ")
+        nm <- nm[okq]; qu <- qu[okq]; pp <- pp[okq]
+      }
+      row$target_groups_stated <- paste(nm[nzchar(nm)], collapse = "; ")
+      row$target_groups_evidence <- paste(ifelse(nzchar(nm) & nzchar(qu),
+        paste0(nm, ": \"", qu, "\" (p. ", pp, ")"), "")[nzchar(nm) & nzchar(qu)], collapse = " | ")
+      for (f in setdiff(names(res), "target_groups_stated")) {
+        vv <- res[[f]]
+        row[[if (f == "source_pages") "rationale_pages" else f]] <-
+          if (length(vv) > 1) paste(unlist(vv), collapse = "; ") else
+          if (length(vv) == 0) "" else as.character(vv)
+      }
+      next
+    }
+    if (gname == "gesi") {
+      for (arr in c("GESI_groups_stated", "GESI_approaches_stated")) {
+        items <- res[[arr]]
+        if (is.data.frame(items)) items <- lapply(seq_len(nrow(items)), function(i) as.list(items[i, ]))
+        items <- items %||% list()
+        key <- if (arr == "GESI_groups_stated") "group" else "approach"
+        nm <- vapply(items, function(it) gv1(it[[key]]), character(1))
+        qu <- vapply(items, function(it) gv1(it$quote), character(1))
+        pp <- vapply(items, function(it) gv1(it$page), character(1))
+        # v3.2: an entry whose quote is not on the page is dropped
+        if (length(nm)) {
+          okq <- vapply(seq_along(nm), function(i) nzchar(qu[i]) &&
+            !identical(check_quote(qu[i], suppressWarnings(as.integer(pp[i])) %||% 0L, doc$pages), "NOT FOUND"), logical(1))
+          if (any(!okq)) row[[sub("_stated$", "_dropped", arr)]] <- paste(nm[!okq], collapse = "; ")
+          nm <- nm[okq]; qu <- qu[okq]; pp <- pp[okq]
+        }
+        row[[arr]] <- paste(nm[nzchar(nm)], collapse = "; ")
+        row[[sub("_stated$", "_evidence", arr)]] <- paste(ifelse(nzchar(nm),
+          paste0(nm, ": \"", qu, "\" (p. ", pp, ")"), ""), collapse = " | ")
+        row[[sub("_stated$", "_pages", arr)]] <- paste(unique(pp[nzchar(pp) & pp != "0"]), collapse = "; ")
+      }
+      for (f in setdiff(names(res), c("GESI_groups_stated", "GESI_approaches_stated"))) {
+        vv <- res[[f]]
+        row[[if (f == "source_pages") "gesi_pages" else f]] <-
+          if (length(vv) > 1) paste(unlist(vv), collapse = "; ") else
+          if (length(vv) == 0) "" else as.character(vv)
+      }
+      next
+    }
     for (f in names(res)) {
       vv <- res[[f]]
       row[[if (f == "source_pages") paste0(gname, "_pages") else f]] <-
@@ -839,7 +953,7 @@ extract_doc <- function(pdf_path, focus = "", pcode = "", family = "", groups = 
   # ------ tier 2: image-cover fallback (glossy reports whose cover is an
   # image: the text layer sees only running headers - detect via a near-empty
   # first page, read the cover with ONE small vision call)
-  if (nchar(trimws(doc$pages[1])) < 150) {
+  if (nchar(trimws(doc$pages[1])) < 150 && !nzchar(REPLAY)) {
     png <- file.path(tempdir(), paste0("cover_", substr(digest_path(pdf_path), 1, 8), ".png"))
     okc <- tryCatch({ pdftools::pdf_convert(doc$local_path, format = "png", pages = 1,
                       filenames = png, dpi = 150, verbose = FALSE); TRUE },
@@ -944,12 +1058,22 @@ extract_doc <- function(pdf_path, focus = "", pcode = "", family = "", groups = 
     row$closure_year_flag <- paste0("closing ", cy, " is later than the report (", py, "): a planned date, not the actual closing; left empty")
     row$closure_year <- ""; row$closure_year_quote <- ""
   }
-  # year sanity check (template: only 2000-2025 accepted)
-  for (yf in c("publication_year", "start_year", "closure_year")) {
-    y <- suppressWarnings(as.integer(row[[yf]]))
-    if (!is.na(y) && (y < 2000 || y > 2025))
-      row[[paste0(yf, "_flag")]] <- "OUT OF 2000-2025 RANGE"
+  # year check: the 11 November template accepts 2015-2025 in every year
+  # field. The value is kept (screening v2 admits 2026 documents of projects
+  # that started in 2015 or later) and flagged, so a person decides.
+  for (yf in c("publication_year", "start_year", "closure_year", "budget_year")) {
+    y <- suppressWarnings(as.integer(gv(row[[yf]])))
+    if (!is.na(y) && (y < 2015 || y > 2025))
+      row[[paste0(yf, "_flag")]] <- paste0(y, " is outside the template's 2015-2025 range: kept, for review")
   }
+  # Keyword counts over the whole text: how many pages mention gender and
+  # inclusion, finance and climate. Session 2 writes 'not reported' only when
+  # the document is silent; with mentions and no extract it writes 'unclear'.
+  low <- tolower(doc$pages)
+  kw <- function(rx) as.character(sum(grepl(rx, low)))
+  row$kw_gender_pages  <- kw("gender|\\bwomen\\b|female|\\byouth\\b|social inclusion|disabilit|indigenous|\\bgenre\\b|femmes|jeunes")
+  row$kw_finance_pages <- kw("budget|total (project )?cost|financing|disburs|us ?\\$|\\busd\\b|million|co-?financ|financement|coût|decaiss|décaiss")
+  row$kw_climate_pages <- kw("climat|drought|flood|rainfall|cyclone|sea.level|s\u00e9cheresse|inondation|pluviom")
   # ---- team field rules (9 Sep 2026), applied in code AFTER the catalogue
   # prefill, because catalogue titles are often shouty and carry the P-code
   row$project_title_raw <- gv(row$project_title)
@@ -964,7 +1088,7 @@ extract_doc <- function(pdf_path, focus = "", pcode = "", family = "", groups = 
   cflag <- check_count_vs_notes(row$location_count, row$location_notes)
   if (nzchar(cflag)) row$location_count_flag <- cflag
   row$GESI_project <- clean_gesi(gv(row$GESI_project))
-  for (tf in c("rationale_project", "GESI_project", "location_notes",
+  for (tf in c("rationale_project", "rationale_climate", "rationale_nonclimate", "objective_stated", "GESI_project", "location_notes",
                "target_beneficiary_stated", "scope_stated", "result_notes",
                "finance_notes", "project_title")) {
     if (!is.null(row[[tf]])) {
@@ -973,24 +1097,31 @@ extract_doc <- function(pdf_path, focus = "", pcode = "", family = "", groups = 
       if (nzchar(ct$note)) row$text_artifact_flag <- ct$note
     }
   }
-  for (i in 1:3) {
-    vf <- paste0("result", i); uf <- paste0(vf, "_unit_stated")
-    cn <- clean_number(gv(row[[vf]]))
-    if (nzchar(gv(row[[vf]]))) {
-      row[[vf]] <- cn$value
-      row[[uf]] <- clean_unit(gv(row[[uf]]), gv(row[[vf]]))
-      if (nzchar(cn$note))
-        row$result_notes <- trimws(paste(gv(row$result_notes),
-                                         paste0(vf, ": ", cn$note), sep = " | "))
-    }
-  }
   ver <- tryCatch(verify_doc(row, raw, doc$pages, basename(pdf_path)),
                   error = function(e) { warning("verify failed: ", conditionMessage(e)); NULL })
   # the verdicts ride on the row, so nothing downstream has to rejoin
   # verify_*.csv on a free-text label
   for (k in names(ver$checks)) row[[k]] <- as.character(ver$checks[[k]])
+  res_df <- check_results(res_df, doc$pages)
+  # a result without a number stands only on its quote: when the quote is not
+  # on the page, the row goes (17 Nov 2026)
+  if (!is.null(res_df) && nrow(res_df)) {
+    bad_q <- !nzchar(res_df$value) & !res_df$quote_check %in% c("verified", "verified_tokens (table)", "found_other_page")
+    if (any(bad_q)) {
+      row$results_dropped_note <- paste(Filter(nzchar, c(gv(row$results_dropped_note),
+        paste0(sum(bad_q), " result(s) without a number dropped: their quote was not found on the page"))), collapse = "; ")
+      res_df <- res_df[!bad_q, , drop = FALSE]
+    }
+  }
+  if (!is.null(res_df)) {
+    res_df$project_code_hint <- pcode
+    res_df$document <- basename(pdf_path)
+    res_df$prompt_version <- PROMPT_VERSION
+    res_df$model <- MODEL
+    res_df <- res_df[, c("project_code_hint", "document", setdiff(names(res_df), c("project_code_hint", "document")))]
+  }
   list(row = as.data.frame(row, stringsAsFactors = FALSE, check.names = FALSE),
-       verify = ver$long)
+       verify = ver$long, results = res_df)
 }
 
 if (MODE == "probe") GROUPS <- GROUPS["identity"]
@@ -1003,9 +1134,26 @@ stamp <- paste0(MODEL_TAG, "_", format(Sys.time(), "%Y%m%d_%H%M"))
 row_csv <- file.path(OUT_DIR, paste0("session1_", stamp, ".csv"))
 write_csv(rows, row_csv)
 cat("\nwritten:", row_csv, "\n")
+# one row per result (template of 11 Nov 2026); same stamp, so the two files
+# of one run always pair up
+res_all <- dplyr::bind_rows(Filter(Negate(is.null), lapply(out, `[[`, "results")))
+res_csv <- file.path(OUT_DIR, paste0("session1_results_", stamp, ".csv"))
+write_csv(if (nrow(res_all)) res_all else data.frame(project_code_hint = character(0), document = character(0)), res_csv)
+cat("written:", res_csv, "(", nrow(res_all), "results )\n")
 if (!is.null(vers)) {
   ver_csv <- file.path(OUT_DIR, paste0("verify_", stamp, ".csv"))
   write_csv(vers, ver_csv)
   cat("verification report:", ver_csv, "\n")
   cat("verification summary:\n"); print(table(vers$status))
 }
+
+# The API's own token counts for this session, so the cost of a run is measured
+# and not estimated (17 Nov 2026). catalogues/run_costs.csv is filled from these.
+local({
+  tu <- tryCatch(ellmer::token_usage(), error = function(e) NULL)
+  if (is.data.frame(tu) && nrow(tu)) {
+    uf <- file.path(OUT_DIR, paste0("token_usage_extract_", format(Sys.time(), "%Y%m%d_%H%M"), ".csv"))
+    utils::write.csv(tu, uf, row.names = FALSE)
+    cat("token usage:", uf, "\n")
+  }
+})

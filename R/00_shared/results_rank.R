@@ -176,6 +176,8 @@ rr_eligible <- function(r) {
 # ---- the gate: what is not a result -----------------------------------------
 # Moved here from fold_results() so that refold_results.R applies the same
 # filters. pages_txt (one string per page) lets the AfDB repair check the page.
+RR_MONEY_RX <- paste0("US ?\\$|\\$ ?[0-9]|\\bdollars?\\b|\\bUSD\\b|\\bEUR\\b|\\beuros?\\b|\\bCFAF\\b|\\bUA\\b|",
+                      "disburs|\\b(co-?)?financing\\b|\\bfinances?\\b|\\bbudgets?\\b|grant amount|contribution of|fund contribution|\\bcash (distributed|transferred|paid)")
 results_gate <- function(rl, family_module = "", pages_txt = NULL) {
   if (!length(rl)) return(rl)
   fm <- if (is.null(family_module) || !length(family_module) || is.na(family_module[1])) "" else as.character(family_module[1])
@@ -223,22 +225,49 @@ results_gate <- function(rl, family_module = "", pages_txt = NULL) {
     if (grepl("^[0-9]+\\.0+$", v)) r$value <- sub("\\.0+$", "", v)
     r
   })
-  is_money <- vapply(rl, function(r) grepl(
-    "US ?\\$|\\$ ?[0-9]|dollars?|USD|EUR|CFAF|\\bUA\\b|disburs|financ|budget|grant amount|contribution of|fund contribution",
-    paste(r$unit_stated, r$metric_stated), ignore.case = TRUE), logical(1))
+  # money is the project's budget, not its result - except money that changed
+  # for the beneficiaries: income, revenue, prices, savings, profit (template
+  # metric 'household income', 16 Nov 2026; result_reject_reason() in
+  # clean_fields.R already allowed these)
+  is_money <- vapply(rl, function(r) {
+    mu <- paste(r$unit_stated, r$metric_stated)
+    # 17 Nov 2026 (pilot v2 review): word-bounded. "EUR" used to match
+    # "agriculteurs" and "entrepreneur", "USD" matched "AgriBusDev", and
+    # "financ" matched "sub-projects financed". A unit that names a thing
+    # (farmers, sub-projects) is never money, whatever the sentence mentions.
+    unit_is_thing(r$unit_stated) == FALSE &&
+    grepl(RR_MONEY_RX, mu, ignore.case = TRUE, perl = TRUE) &&
+      !grepl("income|revenue|revenu|price|prix|saving|épargne|profit|\\b(earn[a-z]*|sales|gains?)\\b", mu, ignore.case = TRUE)
+  }, logical(1))
   rl <- rl[!is_money]
   if (!length(rl)) return(rl)
   is_junk <- vapply(rl, function(r) {
     v <- tolower(as.character(r$value %||% "")); m <- tolower(as.character(r$metric_stated %||% ""))
-    no_digit  <- !grepl("[0-9]", v) && !v %in% c("n", "y", "no", "yes")
+    # A result stated without a number is kept only when Session 1 marked it
+    # as a qualitative ACHIEVEMENT and quoted it (17 Nov 2026, Lolita: text is
+    # fine, but it has to be a real result, never a target, a plan or an
+    # activity under way). A yes/no indicator is kept the same way.
+    qual_ok   <- identical(tolower(as.character(r$qualitative %||% "")), "yes") &&
+                 nchar(trimws(as.character(r$result_quote %||% ""))) >= 15 &&
+                 !grepl("\\b(will|would|planned|is expected|are expected|to be (built|established|developed|completed)|target(ed)? (is|was|of)|aims? to|ongoing|under way|in progress|recommend)\\b",
+                        tolower(paste(r$result_quote %||% "", r$metric_stated %||% "")))
+    no_digit  <- !grepl("[0-9]", v) && !qual_ok
     duration  <- grepl("[0-9]\\s*-?\\s*(month|week|year)s?\\b", v) ||
-                 grepl("duration|extension|time ?frame|closing date|implementation period", m)
+                 grepl(paste0("duration|(no[- ]cost|time|period|deadline|month)\\s*extension|",
+                              "extension (of|to) the (closing|completion|project)|time ?frame|closing date|implementation period"), m)
     datelike  <- grepl("^\\s*[0-9]{1,2} (january|february|march|april|may|june|july|august|september|october|november|december)|(19|20)[0-9]{2}\\s*$", v) &&
                  grepl("date|closing|launch|approval", m)
-    admin     <- grepl("reports?|meetings?|missions?|recommendations?|contracts?|audits?|supervision", m) &&
-                 !grepl("beneficiar|farmer|train|hectare|household", m)
+    # word-bounded (17 Nov 2026): "missions" used to match "emissions",
+    # "reports" matched "markets reporting", "contracts" matched "contracted"
+    admin     <- grepl("\\b(reports?|reporting|meetings?|missions?|recommendations?|contracts?|audits?|supervision)\\b", m) &&
+                 !grepl("beneficiar|farmer|train|hectare|household|workshop|market|earn|income", m)
     longtext  <- nchar(v) > 40
-    zero_nodata <- grepl("^\\s*0(\\.0+)?\\s*$", v) && !identical(r$status, "not achieved")
+    # a zero is a finding only when the document prints it: an empty cell of a
+    # form is not a zero (Ethiopia GEF form, 17 Nov 2026)
+    zero_nodata <- grepl("^\\s*0(\\.0+)?\\s*$", v) &&
+                   (!identical(r$status, "not achieved") ||
+                    !(grepl("(^|[^0-9.,])0(\\.0+)?([^0-9.,]|$)", as.character(r$result_quote %||% "")) ||
+                      nzchar(trimws(as.character(r$target %||% "")))))   # a zero against a stated target is a finding
     shared <- if (exists("result_reject_reason")) nzchar(result_reject_reason(as.character(r$value %||% ""),
                                           as.character(r$unit_stated %||% ""),
                                           as.character(r$metric_stated %||% ""))) else FALSE

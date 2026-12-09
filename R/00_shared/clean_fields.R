@@ -243,14 +243,14 @@ detect_beneficiary <- function(txt) {
     "producer organization" = "producer organi",
     "cooperative" = "cooperativ",
     "women's group/organization" = "women'?s group|women'?s organi",
-    "women (female-headed households)" = "female-?headed",
+    "female-headed households" = "female-?headed|women.headed|headed by women",
     "youth" = "\\byouth\\b|young people",
     "household" = "households?\\b",
     "indigenous peoples" = "indigenous",
     "agribusiness" = "agribusiness|agri-?enterprise",
     "farm laborer" = "farm labou?rer",
     "children" = "\\bchildren\\b", "elderly" = "elderly", "migrant" = "migrant",
-    "people with disabilities/ disability" = "disabilit",
+    "people with disabilities" = "disabilit",
     "vulnerable population" = "vulnerable",
     "community" = "communit")
   hit <- names(pat)[vapply(pat, function(p) grepl(p, t), logical(1))]
@@ -282,6 +282,15 @@ is_coverage_not_result <- function(value, unit, stated = "") {
   s <- tolower(paste(stated %||% ""))
   if (!nzchar(trimws(paste(u, s)))) return(FALSE)
   if (!grepl(PLACE_UNIT_RX, u)) return(FALSE)      # only place-counted values
+  # The place word must be what is COUNTED, not a qualifier inside the unit
+  # (17 Nov 2026): "% of cropped area under high-value crops" is a share,
+  # "watershed management plans" counts plans, "members of site committees"
+  # counts members. Only a unit that starts or ends with the place word counts.
+  if (grepl("%|percent|share|\\bha\\b|hectare", u)) return(FALSE)
+  uw <- strsplit(trimws(gsub("[^a-z -]", " ", u)), "\\s+")[[1]]
+  uw <- uw[!uw %in% c("number", "no", "of", "nombre", "de", "the", "total")]
+  if (length(uw) > 1 && !grepl(paste0("^", PLACE_UNIT_RX, "$"), uw[1]) &&
+      !grepl(paste0("^", PLACE_UNIT_RX, "$"), uw[length(uw)])) return(FALSE)
   both <- paste(u, s)
   if (grepl(TARGETING_RX, both) && !grepl(ACHIEVED_RX, both)) return(TRUE)
   if (!grepl(ACHIEVED_RX, both)) return(TRUE)       # nothing was achieved there
@@ -316,6 +325,53 @@ CURRENCY_RE <- paste0("\\b(mk|mwk|zmw|zmk|kwacha|kes|ksh|kshs|tzs|tsh|ugx|ush|sh
                       "egp|dinars?|dirhams?|sdr|gbp|euros?|meticais|metical|escudos?|dobras?|nakfa|",
                       "leones?|dalasi|liberian dollars?|pula|lilangeni|emalangeni|loti|maloti|",
                       "ariary|rupees?|mauritian rupees?|kwanzas?|sudanese pounds?|ssp|sdg)\\b")
+# A unit that names a thing counted (farmers, sub-projects, hectares) and
+# carries no currency: the figure is a count of that thing, so a sum of money
+# mentioned elsewhere in the sentence does not make it money (17 Nov 2026,
+# pilot v2: "168 farmers ... a claim of N$ 500 000 was paid" counts farmers).
+UNIT_MONEY_RX <- "\\$|\\b(usd|eur|euros?|dollars?|cfaf|fcfa|ua|mzn|kes|mwk|mk|birr|dh|dirhams?|n\\$)\\b"
+unit_is_thing <- function(unit) {
+  u <- tolower(trimws(as.character(unit %||% "")))
+  if (!nzchar(u) || !grepl("[a-z]{3,}", u)) return(FALSE)
+  # a generic unit says nothing about what is counted ("Number", "nbr")
+  if (grepl("^(number|numbers|nbr|nos?|count|units?|total|value|amount|nombre|percentage|percent)$", u)) return(FALSE)
+  !grepl(UNIT_MONEY_RX, u, perl = TRUE) && !grepl(CURRENCY_RE, u)
+}
+# One of about twenty standard units for a result, beside the unit as the
+  # document words it (decision of 17 Nov 2026: 179 spellings for 236 results
+  # could not be filtered or summed). "" when there is no unit to standardise.
+unit_standard <- function(unit, value = "") {
+  s <- tolower(trimws(as.character(unit %||% "")))
+  if (!nzchar(s)) return("")
+  tab <- list(c("^%|percent|\\bshare\\b|\\brate\\b", "%"), c("kg ?/ ?ha|kg per ha", "kg/ha"),
+    c("tons? ?/ ?ha|t ?/ ?ha|\\bmho\\b", "t/ha"), c("/ ?m3|per m3", "per m3"),
+    c("\\bha\\b|hectare", "ha"), c("\\bacres?\\b", "acre"), c("\\bkm\\b|kilom", "km"),
+    c("\\bm3\\b|cubic", "m3"), c("\\bml\\b|\\bm\\b|metres|meters|linear", "m"),
+    c("metric ton|\\bmtd?\\b|tonnes?|\\btons?\\b", "t"), c("\\bkg\\b", "kg"), c("\\bkw\\b", "kW"),
+    c("client-days|person-days|man-days", "person-days"), c("\\bjobs?\\b|emplois", "jobs"),
+    c("household|famil|m.nages", "households"),
+    c("cooperative|association|organi[sz]ation|\\bgroups?\\b|committee|institution|sacco|enterprise|\\bsmes?\\b|compan", "organizations"),
+    c(paste0("farmer|beneficiar|people|person|individual|participant|member|women|\\bmen\\b|pupil|patient|staff|",
+             "user|student|stakeholder|smallholder|adopter|inhabitant|worker|official|trainee|agricult|producteur|.leveur"), "people"),
+    c("livestock|cattle|chick|\\bcows?\\b|animal|\\bheads?\\b", "animals"))
+  if (grepl(UNIT_MONEY_RX, s, perl = TRUE) || grepl(CURRENCY_RE, s)) return("currency")
+  for (x in tab) if (grepl(x[1], s)) return(x[2])
+  "number"
+}
+# "women: 6400; youth: 2100" - one fixed form for group values, so they can be
+# read by a formula: group, colon, plain number (a % sign is kept).
+clean_group_values <- function(x) {
+  x <- trimws(as.character(x %||% ""))
+  if (!nzchar(x)) return("")
+  parts <- trimws(strsplit(x, "\\s*;\\s*")[[1]])
+  parts <- vapply(parts, function(p) {
+    m <- regmatches(p, regexec("^(.*?)[:=]\\s*([0-9][0-9 ,.]*)(\\s*%)?(.*)$", p))[[1]]
+    if (!length(m)) return(p)
+    n <- gsub("[ ,](?=[0-9]{3}(\\D|$))", "", trimws(m[3]), perl = TRUE)
+    paste0(trimws(m[2]), ": ", n, if (nzchar(trimws(m[4]))) "%" else "", if (nzchar(trimws(m[5]))) paste0(" ", trimws(m[5])) else "")
+  }, character(1), USE.NAMES = FALSE)
+  paste(parts[nzchar(parts)], collapse = "; ")
+}
 result_reject_reason <- function(value, unit, stated = "", metric = "") {
   v <- tolower(trimws(as.character(value %||% "")))
   # the harmonised metric is evidence too: "project duration" and
@@ -328,10 +384,13 @@ result_reject_reason <- function(value, unit, stated = "", metric = "") {
                    "highly likely|negligible)\\b"), m) ||
       grepl("scale|rating", v))
     return("RATING NOT A RESULT")
-  if ((grepl(paste0("us ?\\$|\\$ ?[0-9]|dollars?|usd|eur|cfaf|mzn|\\bua\\b|disburs|budget|",
+  # word-bounded (17 Nov 2026): "eur" matched "agriculteurs", "usd" matched
+  # "agribusdev"; and a unit naming a thing counted is never money
+  if (!unit_is_thing(unit) &&
+      (grepl(paste0("us ?\\$|\\$ ?[0-9]|\\bdollars?\\b|\\busd\\b|\\beur\\b|\\bcfaf\\b|\\bmzn\\b|\\bua\\b|disburs|\\bbudget\\b|",
                     "grant amount|expenditure|cost of|contribution of|fund contribution"), m) ||
        grepl(CURRENCY_RE, m)) &&
-      !grepl("income|revenue|price|saving|profit", m))
+      !grepl("income|revenue|price|saving|profit|\\b(earn[a-z]*|sales|gains?)\\b", m))
     return("MONEY NOT A RESULT")
   # A bare "extension" also names extension agents, extension workers and
   # extension services, which ARE results ("extension agents trained" is one
@@ -345,11 +404,25 @@ result_reject_reason <- function(value, unit, stated = "", metric = "") {
                    "(no[- ]cost|time|period|deadline|month)\\s*extension|",
                    "extension (of|to) the (closing|completion|project)"), m))
     return("DURATION NOT A RESULT")
-  if (grepl("compensat|resettl|expropriat|displaced person", m))
+  # an insurance payout to farmers is a result of the scheme, not a
+  # resettlement compensation (17 Nov 2026, Namibia crop insurance pilot)
+  # a rate of completion says how far the project got, not what it delivered
+  # (pilot v2 test run: "physical implementation reached 95%", "97% of its
+  # expected outputs", "14 out of the 15 project outputs were fully achieved")
+  if (grepl(paste0("physical (implementation|progress|execution)|implementation rate|execution rate|",
+                   "disbursement rate|absorption (rate|capacity)|completion rate|achievement rate|",
+                   "(of|out of) (its |the )?(expected |planned |[0-9]+ )?(project )?outputs|",
+                   "outputs (were |was )?(fully )?(achieved|delivered|completed)|",
+                   "progress towards (the )?target|taux d.ex.cution|taux de r.alisation"), m))
+    return("COMPLETION RATE NOT A RESULT")
+  # works the document attributes to partners outside the project
+  if (grepl("\\bleverage( effect)?\\b|outside (those|the ones)? ?(planned|programmed)|by (the )?partners outside", m))
+    return("PARTNER WORKS NOT THE PROJECT'S RESULT")
+  if (grepl("compensat|resettl|expropriat|displaced person", m) && !grepl("insur|assuranc", m))
     return("COMPENSATION NOT A RESULT")
-  if (grepl(paste0("\\b(reports?|meetings?|missions?|recommendations?|",
+  if (grepl(paste0("\\b(reports?|reporting|meetings?|missions?|recommendations?|",
                    "audits?|supervision)\\b"), m) &&
-      !grepl("beneficiar|farmer|train|hectare|household|workshop", m))
+      !grepl("beneficiar|farmer|train|hectare|household|workshop|market", m))
     return("ADMIN COUNT NOT A RESULT")
   # a yes/no milestone indicator ("platform is up: Y") carries no quantity
   if (grepl("^(y|n|yes|no|true|false|achieved|not achieved)$", v) ||
@@ -534,7 +607,7 @@ budget_notes_for <- function(total, lead) {
 # The references word people counts the same way every time: "direct" makes
 # direct beneficiaries; "reached", "total" or a count of men and women together
 # makes total beneficiaries; women or female makes women beneficiaries; youth
-# makes youth beneficiaries; households makes vulnerable households; farmers
+# makes youth beneficiaries; households makes vulnerable households reached; farmers
 # who benefited or adopted makes smallholder farmers reached. The model used to
 # answer total or direct at random for the same wording (Charity pilot re-run,
 # 28 Sep 2026). Returns "" when the rule does not apply.
@@ -546,7 +619,7 @@ map_people_metric_det <- function(x) {
   both <- grepl("males? and females?|females? and males?|men and women|women and men|hommes et femmes|by gender|by sex", x)
   if (grepl("women|female|femmes|girls", x) && !both && people) return("women beneficiaries")
   if (grepl("youth|young people|jeunes|young men|young women", x) && !both && people) return("youth beneficiaries")
-  if (grepl("household|menage|ménage", x) && grepl("beneficiar|benefit|reached|supported|served|assisted|targeted|considered", x)) return("vulnerable households")
+  if (grepl("household|menage|ménage", x) && grepl("beneficiar|benefit|reached|supported|served|assisted|targeted|considered", x)) return("vulnerable households reached")
   if (grepl("direct", x) && grepl("beneficiar|benefit", x)) return("direct beneficiaries")
   if (both && grepl("beneficiar|benefit", x)) return("total beneficiaries")
   if (grepl("beneficiar|benefit(t)?(ing|ed)", x) && grepl("reached|total|cumulative|indirect", x)) return("total beneficiaries")
@@ -608,8 +681,8 @@ clean_candidate_label <- function(x) {
 # metric goes back to a candidate built from the stated wording. (28 Sep 2026)
 MEASURE_UNITS <- c("hectares", "tons", "kg", "kg/hectare", "liters", "tCO2e", "percentage")
 PEOPLE_METRIC_OPTIONS <- c("direct beneficiaries", "total beneficiaries", "women beneficiaries",
-  "youth beneficiaries", "smallholder farmers reached", "vulnerable households", "crop producers",
-  "livestock producers", "fishers", "processors", "wholesalers", "association members", "extension agents trained")
+  "youth beneficiaries", "smallholder farmers reached", "vulnerable households reached", "crop producers reached",
+  "livestock producers reached", "fishers reached", "processors reached", "wholesalers reached", "association members reached", "extension agents trained")
 stated_is_measure <- function(stated_unit) {
   u <- tolower(trimws(as.character(stated_unit %||% "")))
   grepl(UNIT_MEASURE_RE, u) & !grepl("^%|percent|pour ?cent", u)   # a percentage share of people is still about people
@@ -672,23 +745,23 @@ map_metric_det <- function(stated_metric, stated_unit = "") {
   }
   # effects
   yield_head <- grepl("^((average|mean|crop|increased?|increase in|improved|higher) )*(yields?|rendements?|productivity)\\b", head)
-  if (yield_head || (rate && grepl("yield|rendement", m)) || grepl("\\bmho\\b|kg/ha|t/ha", mu)) return("crop yield increase")
-  if (grepl("\\bincome|revenue|revenu|earnings", m) && !grepl("share of|spen[dt]|expenditure|of (their|the|household) income|cost", m)) return("income increase")
-  if (grepl("post.?harvest loss|harvest loss|storage loss|losses? reduc|reduc.* loss", m)) return("harvest loss reduced")
-  if (grepl("\\bpest|disease (incidence|prevalence|reduc|control)|armyworm|locust|infestation", m) && !grepl("human|hiv|malaria", m)) return("pest/disease reduction")
-  if (grepl("soil organic|organic matter|soil carbon|soil fertility|soil health", m)) return("soil organic matter improved")
+  if (yield_head || (rate && grepl("yield|rendement", m)) || grepl("\\bmho\\b|kg/ha|t/ha", mu)) return("crop yield")
+  if (grepl("\\bincome|revenue|revenu|earnings", m) && !grepl("share of|spen[dt]|expenditure|of (their|the|household) income|cost", m)) return("household income")
+  if (grepl("post.?harvest loss|harvest loss|storage loss|losses? reduc|reduc.* loss", m)) return("harvest/post-harvest losses")
+  if (grepl("\\bpest|disease (incidence|prevalence|reduc|control)|armyworm|locust|infestation", m) && !grepl("human|hiv|malaria", m)) return("pest/disease incidence")
+  if (grepl("soil organic|organic matter|soil carbon|soil fertility|soil health", m)) return("soil organic matter")
   # people and organisation counts, by head noun
   if (grepl("^(jobs?|employment|emplois|green jobs)", head) || grepl("jobs? created|employment created|emplois cr", m)) return("jobs created")
   if (grepl("extension (agents?|workers?|officers?|staff)|advisory agents?|agents de vulgarisation|conseillers agricoles", m)) return("extension agents trained")
-  if (grepl("^(members of|association members|membres)|members of (the )?(associations?|cooperatives?|groups?)", head)) return("association members")
+  if (grepl("^(members of|association members|membres)|members of (the )?(associations?|cooperatives?|groups?)", head)) return("association members reached")
   if (grepl("^cooperatives?\\b", head) && !grepl("members", head)) return("cooperatives reached")
-  if (grepl("^(farmer|farmers'?|producer|women'?s?|youth|common interest|self.?help|savings|water users?'?) (groups?|associations?)|^groupements?|^\\bwuas?\\b|^\\bcigs?\\b|^vslas?\\b|^clubs?\\b", head)) return("farmer groups")
-  if (grepl("^(producer|farmer|farmers'?|fisher|fishers'?) organi|^organi[sz]ations? (of|de) (producers|farmers)|^associations?\\b|^unions?\\b|^federations?\\b|^cooperatives? and associations", head)) return("producer organizations")
-  if (grepl("^(crop|maize|rice|cassava|sorghum|millet|wheat|vegetable|horticultur|cereal|coffee|cocoa|cashew|potato|bean) (farmers|producers|growers)", head)) return("crop producers")
-  if (grepl("^(livestock|pastoral|herders?|dairy|cattle|poultry|small ruminant|animal) (farmers|producers|keepers|owners|herders)|^pastoralists?", head)) return("livestock producers")
-  if (grepl("^(fishers?|fishermen|fisherfolk|fishing (communit|households)|artisanal fishers?|p\u00eacheurs)", head)) return("fishers")
-  if (grepl("^(processors?|transformateurs|agro.?processors?)", head)) return("processors")
-  if (grepl("^(wholesalers?|traders|grossistes|commer\u00e7ants)", head)) return("wholesalers")
+  if (grepl("^(farmer|farmers'?|producer|women'?s?|youth|common interest|self.?help|savings|water users?'?) (groups?|associations?)|^groupements?|^\\bwuas?\\b|^\\bcigs?\\b|^vslas?\\b|^clubs?\\b", head)) return("farmer groups reached")
+  if (grepl("^(producer|farmer|farmers'?|fisher|fishers'?) organi|^organi[sz]ations? (of|de) (producers|farmers)|^associations?\\b|^unions?\\b|^federations?\\b|^cooperatives? and associations", head)) return("producer organizations reached")
+  if (grepl("^(crop|maize|rice|cassava|sorghum|millet|wheat|vegetable|horticultur|cereal|coffee|cocoa|cashew|potato|bean) (farmers|producers|growers)", head)) return("crop producers reached")
+  if (grepl("^(livestock|pastoral|herders?|dairy|cattle|poultry|small ruminant|animal) (farmers|producers|keepers|owners|herders)|^pastoralists?", head)) return("livestock producers reached")
+  if (grepl("^(fishers?|fishermen|fisherfolk|fishing (communit|households)|artisanal fishers?|p\u00eacheurs)", head)) return("fishers reached")
+  if (grepl("^(processors?|transformateurs|agro.?processors?)", head)) return("processors reached")
+  if (grepl("^(wholesalers?|traders|grossistes|commer\u00e7ants)", head)) return("wholesalers reached")
   ""
 }
 
@@ -698,14 +771,14 @@ map_metric_det <- function(stated_metric, stated_unit = "") {
 # of the stated metric must be compatible with the kind of option.
 METRIC_KIND <- c(
   "direct beneficiaries" = "people", "total beneficiaries" = "people", "women beneficiaries" = "people",
-  "youth beneficiaries" = "people", "smallholder farmers reached" = "people", "vulnerable households" = "people",
-  "crop producers" = "people", "livestock producers" = "people", "fishers" = "people", "processors" = "people",
-  "wholesalers" = "people", "association members" = "people", "extension agents trained" = "people",
-  "cooperatives reached" = "org", "farmer groups" = "org", "producer organizations" = "org",
+  "youth beneficiaries" = "people", "smallholder farmers reached" = "people", "vulnerable households reached" = "people",
+  "crop producers reached" = "people", "livestock producers reached" = "people", "fishers reached" = "people", "processors reached" = "people",
+  "wholesalers reached" = "people", "association members reached" = "people", "extension agents trained" = "people",
+  "cooperatives reached" = "org", "farmer groups reached" = "org", "producer organizations reached" = "org",
   "biodiversity landscapes conserved" = "land", "irrigated land" = "land", "land restored" = "land",
   "land under climate-smart practices" = "land", "terrestrial protected areas" = "land",
-  "crop yield increase" = "rate", "income increase" = "rate", "harvest loss reduced" = "rate",
-  "pest/disease reduction" = "rate", "soil organic matter improved" = "rate", "jobs created" = "jobs")
+  "crop yield" = "rate", "household income" = "rate", "harvest/post-harvest losses" = "rate",
+  "pest/disease incidence" = "rate", "soil organic matter" = "rate", "jobs created" = "jobs")
 NOT_PEOPLE_OR_ORG_RE <- paste0(
   "^([a-z'-]+ ){0,4}(titles?|certificates?|deeds?)\\b|^(polic|plans?|strateg|laws?|decrees?|agreements?|technolog|products?|",
   "reports?|events?|stations?|wells?|boreholes?|dams?|schemes?|structures?|markets?|centres?|centers?|",
@@ -755,4 +828,65 @@ map_unit_det <- function(u) {
   k2 <- actor_nrm(u)
   if (!nzchar(k2)) return(if (nzchar(k)) u else "")
   if (k2 %in% names(unit_syn)) unname(unit_syn[k2]) else u
+}
+
+# A statement without a number that only says the project produced its own
+# reporting, communication or administrative output is not a result (test run
+# 3, 17 Nov 2026: "Posters and banners produced", "Project final report
+# produced", "Coverage in The New York Times" came in as results).
+TEXT_DELIVERABLE_RX <- paste0(
+  "\\b(posters?|banners?|brochures?|leaflets?|flyers?|newsletters?|press (release|coverage)|media coverage|coverage in |",
+  "you ?tube|videos? (published|produced)|articles? (and|were|was|published)|web ?site (created|launched)|",
+  "(final|completion|progress|inception) report|baseline study|study of the reference situation|",
+  "study tours?|to attend\\b|attend(ed)? .{0,40}(meeting|conference)|",
+  "office equipment|printers?|laptops?|desktop computers?|",
+  "monitoring and evaluation system|m&e system|management information)")
+text_is_own_deliverable <- function(x) grepl(TEXT_DELIVERABLE_RX, tolower(as.character(x)), perl = TRUE)
+
+# A value must be printed in its own quote (17 Nov 2026). Test run 3 gave
+# 400868 for a printed 40,868, a computed 3 for "from four hours to one hour",
+# and 30 ha beside a quote that says 60 ha. Every way of reading the numbers
+# of the quote is tried (1,250 / 1.250 / 1 250 / 16 699 ml / 4.7 million /
+# "four"), and the value has to equal one of them exactly.
+.NUM_WORDS <- c(zero = 0, one = 1, two = 2, three = 3, four = 4, five = 5, six = 6, seven = 7, eight = 8, nine = 9, ten = 10,
+                eleven = 11, twelve = 12, thirteen = 13, fourteen = 14, fifteen = 15, sixteen = 16, seventeen = 17,
+                eighteen = 18, nineteen = 19, twenty = 20, thirty = 30, forty = 40, fifty = 50, sixty = 60, seventy = 70,
+                eighty = 80, ninety = 90, hundred = 100, thousand = 1000, million = 1e6, billion = 1e9,
+                un = 1, une = 1, deux = 2, trois = 3, quatre = 4, cinq = 5, sept = 7, huit = 8, neuf = 9, dix = 10,
+                onze = 11, douze = 12, quinze = 15, vingt = 20, trente = 30, cent = 100, mille = 1000)
+.num_readings <- function(s) {
+  s1 <- gsub("[ '\u00a0\u202f\u2009]", "", s)
+  suppressWarnings(as.numeric(c(gsub(",", "", s1), gsub(",", ".", gsub("\\.", "", s1)), gsub("[.,]", "", s1), sub(",", ".", s1))))
+}
+quote_numbers <- function(quote) {
+  q <- tolower(as.character(quote %||% ""))
+  if (!nzchar(trimws(q))) return(numeric(0))
+  m <- regmatches(q, gregexpr("[0-9](?:[0-9.,' \u00a0\u202f\u2009]*[0-9])?", q, perl = TRUE))[[1]]
+  out <- numeric(0)
+  for (s in m) {
+    out <- c(out, .num_readings(s))
+    pieces <- strsplit(s, "[ \u00a0\u202f\u2009]+")[[1]]
+    if (length(pieces) > 1) {
+      for (p in pieces) out <- c(out, .num_readings(p))
+      # '16 699' or '1 250 000' inside a longer run of table cells
+      for (a in seq_along(pieces)) for (b in a:min(length(pieces), a + 3)) if (b > a)
+        out <- c(out, .num_readings(paste(pieces[a:b], collapse = "")))
+    }
+  }
+  sc <- regmatches(q, gregexpr("([0-9][0-9.,]*)\\s*-?\\s*(million|billion|thousand|mio|mn|bn|milliards?|millions?|k\\b|m\\b)", q, perl = TRUE))[[1]]
+  for (s in sc) {
+    n <- .num_readings(sub("\\s*-?\\s*[a-z]+$", "", s))
+    f <- if (grepl("billion|bn|milliard", s)) 1e9 else if (grepl("thousand|k$", s)) 1e3 else 1e6
+    out <- c(out, n * f)
+  }
+  w <- strsplit(gsub("[^a-z]+", " ", q), " ")[[1]]
+  out <- c(out, unname(.NUM_WORDS[w[w %in% names(.NUM_WORDS)]]))
+  if (grepl("\\ba (hundred|thousand|million)\\b", q)) out <- c(out, 100, 1000, 1e6)
+  unique(out[!is.na(out)])
+}
+value_in_quote <- function(value, quote) {
+  v <- suppressWarnings(as.numeric(as.character(value)))
+  if (is.na(v)) return(TRUE)                      # not a number: nothing to check here
+  n <- quote_numbers(quote)
+  length(n) > 0 && any(abs(n - v) <= 1e-6 * max(1, abs(v)))
 }
