@@ -4,10 +4,9 @@ from collections import defaultdict
 from pathlib import Path
 
 from step04_extract.files import read_json, write_csv
-from step04_extract.tasks import GROUPS
+from step04_extract.tasks import GROUPS, REPEATABLE_FIELDS
 from step04_extract.template import export_template
 
-ARRAY_FIELDS = {"countries", "funder_names", "implementor_names"}
 PAGE_NAMES = {
     "project_lead_name": "project_lead_page",
     "document_type_stated": "document_type_page",
@@ -32,14 +31,18 @@ def flatten_fields(row: dict, facts: list[dict]) -> None:
     """Map named facts into R Session-1 columns without silently choosing conflicts."""
     grouped = defaultdict(list)
     for fact in facts:
-        if fact["field"] != "result":
+        if fact["field"] != "result" and "details" not in fact:
             grouped[fact["field"]].append(fact)
     for field, members in grouped.items():
         values = list(dict.fromkeys(fact["value"] for fact in members if fact["value"]))
         row[field] = (
-            "; ".join(values) if field in ARRAY_FIELDS else values[0] if len(values) == 1 else ""
+            "; ".join(values)
+            if field in REPEATABLE_FIELDS
+            else values[0]
+            if len(values) == 1
+            else ""
         )
-        if field not in ARRAY_FIELDS and len(values) > 1:
+        if field not in REPEATABLE_FIELDS and len(values) > 1:
             row[field + "_alternatives"] = values
         evidence = evidence_columns(members)
         page_name = PAGE_NAMES.get(field, field + "_page")

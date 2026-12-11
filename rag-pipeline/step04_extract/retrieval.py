@@ -19,19 +19,27 @@ QUERIES = {
     "geography": [
         "project implementation countries geographic coverage districts sites",
         "countries receiving support project components intervention locations",
+        "villages communes districts project area site lists beneficiary locations total",
     ],
     "rationale": [
         "climate risks drought flood vulnerability project rationale context",
         "target beneficiaries farmers livelihoods gender women social inclusion",
+        "objective context appraisal non-climate poverty gender analysis targets safeguards indigenous peoples",
     ],
     "results": [
         "results framework indicator baseline original revised target actual achieved completion",
         "direct project beneficiaries farmers households reached actual total",
         "effectiveness outputs achieved hectares production income adoption failed shortfall",
+        "impact evidence data sources monitoring survey endline beneficiary subgroup unintended effects",
     ],
     "finance": [
         "financing original amount total project cost grant credit cofinancing",
         "actual disbursed expenditure financing sources implementing agencies partners",
+    ],
+    "interventions": [
+        "project components adaptation interventions implementation completed activities outputs",
+        "implementation sites districts villages works beneficiary tables annex named locations",
+        "adaptation component subsector farmers gender inclusion targeted measures climate rationale",
     ],
 }
 
