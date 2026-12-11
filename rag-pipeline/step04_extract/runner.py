@@ -11,8 +11,15 @@ from step04_extract.api import BudgetError, Client
 from step04_extract.files import CONFIG, HERE, file_hash, fingerprint, read_json, tokens, write_json
 from step04_extract.inputs import full_text, prepare_document
 from step04_extract.rules import fact_flags, headline
-from step04_extract.tasks import FIELDS, SYSTEM, VERSION, response_schema, task_text
 from step04_extract.retrieval import retrieve
+from step04_extract.tasks import (
+    FIELDS,
+    REPEATABLE_FIELDS,
+    SYSTEM,
+    VERSION,
+    response_schema,
+    task_text,
+)
 
 
 def jobs(documents: list[dict], methods: list[str], groups: list[str], repeats: int) -> list[dict]:
@@ -58,9 +65,7 @@ def input_estimate(document: dict, method: str, config: dict) -> int:
 
 def estimate(job: dict, document: dict, config: dict) -> dict:
     """Include schema, task and maximum output allowance in the scheduling estimate."""
-    output = (
-        config["results_output_tokens"] if job["group"] == "results" else config["output_tokens"]
-    )
+    output = output_limit(job["group"], config)
     overhead = (
         tokens(
             SYSTEM + task_text(job["group"], document) + json.dumps(response_schema(job["group"]))
@@ -174,16 +179,13 @@ def request_body(job: dict, document: dict, packet: dict, config: dict, file_id:
         else [{"type": "input_text", "text": "DOCUMENT EVIDENCE:\n" + packet["text"]}]
     )
     inputs.append({"type": "input_text", "text": task_text(job["group"], document)})
-    output = (
-        config["results_output_tokens"] if job["group"] == "results" else config["output_tokens"]
-    )
     return {
         "model": config["model"],
         "store": False,
         "instructions": SYSTEM,
         "input": [{"role": "user", "content": inputs}],
         "reasoning": {"effort": config["reasoning_effort"]},
-        "max_output_tokens": output,
+        "max_output_tokens": output_limit(job["group"], config),
         "text": {
             "format": {
                 "type": "json_schema",
@@ -193,6 +195,12 @@ def request_body(job: dict, document: dict, packet: dict, config: dict, file_id:
             }
         },
     }
+
+
+def output_limit(group: str, config: dict) -> int:
+    """Give tasks with potentially long lists of findings the larger output allowance."""
+    key = "results_output_tokens" if group in {"results", "interventions"} else "output_tokens"
+    return config[key]
 
 
 def parse_response(raw: dict, group: str) -> dict:
@@ -210,8 +218,7 @@ def parse_response(raw: dict, group: str) -> dict:
 
 def check_answer(answer: dict, group: str) -> dict:
     """Expose missing scalar fields and per-fact flags while retaining the raw answer."""
-    multiple = {"countries", "funder_names", "implementor_names", "result"}
-    expected = set(FIELDS[group]) - multiple
+    expected = set(FIELDS[group]) - REPEATABLE_FIELDS
     supplied = [f["field"] for f in answer["facts"]]
     return {
         "missing_fields": sorted(expected - set(supplied)),

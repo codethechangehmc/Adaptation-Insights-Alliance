@@ -209,7 +209,10 @@ def run(run_id: str) -> dict:
         with_page = [r for r in rows if r["page"]]
         per_method[method] = {
             "rows": len(rows),
-            "by_value_type": {k: sum(1 for r in rows if r.get("value_type") == k) for k in ("achieved", "context", "milestone")},
+            "by_value_type": {
+                k: sum(1 for r in rows if r.get("value_type") == k)
+                for k in ("achieved", "context", "milestone", "qualitative")
+            },
             "gold_found": sum(b["gold_found"] for b in by_report if b["source"] == method),
             "gold_results": len(gold),
             "verified_pct": percent(sum(r["verified"] == "True" for r in rows), len(rows)),
@@ -238,8 +241,8 @@ def run(run_id: str) -> dict:
             "gold metric). Same rule for R and for us; it does not check the indicator itself.",
             "R rows = its 3 headline result slots, the further results listed in its result_notes "
             "column, and the values in its location sheet.",
-            "verified: the value is printed on the page given. page right first time: the model's own "
-            "page was correct (not repaired).",
+            "verified: the value or qualitative finding's quote is printed on the page given. "
+            "page right first time: the model's own page was correct (not repaired).",
         ],
     }
     out = EVAL / run_id / "compare"

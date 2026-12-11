@@ -6,8 +6,8 @@ from pathlib import Path
 
 from step04_extract.files import CONFIG, contains, fingerprint, norm, read_json, write_csv
 from step04_extract.rules import content_flags, number
-from step04_extract.tasks import GROUPS
 from step04_extract.evidence import check_quote, pdf_pages, quote_pages
+from step04_extract.tasks import FIELDS, GROUPS, NOVEMBER_RESULT_FIELDS
 
 SCHEMA = read_json(CONFIG / "results_schema.json")
 RESULT_COLUMNS = SCHEMA["columns"] + [
@@ -20,6 +20,8 @@ RESULT_COLUMNS = SCHEMA["columns"] + [
     "source_block_id",
     "review_details",
     "duplicates_merged",
+    *NOVEMBER_RESULT_FIELDS,
+    "beneficiary_stated",
 ]
 PROJECT_COLUMNS = [
     "project_code",
@@ -50,6 +52,12 @@ PROJECT_COLUMNS = [
     *[group + "_status" for group in GROUPS],
     "notes",
     "parse_warnings",
+]
+PROJECT_COLUMNS += [
+    field
+    for group in ("identity", "geography", "rationale", "finance")
+    for field in FIELDS[group]
+    if field not in PROJECT_COLUMNS
 ]
 ALIASES = {
     "result_metric": {
@@ -104,7 +112,7 @@ def unique_claims(facts: list[dict]) -> list[tuple[dict, str, int]]:
     """Merge exact repeated claims only, retaining conflicting values and all their evidence."""
     grouped = {}
     for fact in facts:
-        if fact["field"] != "result" or not (fact["value"] or fact.get("value_stated")):
+        if fact["field"] != "result" or not has_result(fact):
             continue
         identity = {
             key: value for key, value in fact.items() if key not in ("evidence", "derivation")
@@ -119,6 +127,20 @@ def unique_claims(facts: list[dict]) -> list[tuple[dict, str, int]]:
         )
         grouped[key] = (previous, key, count + 1)
     return list(grouped.values())
+
+
+def has_result(fact: dict) -> bool:
+    """Retain numeric and milestone claims plus separately labelled qualitative findings."""
+    if fact.get("value_type") == "qualitative":
+        return bool(fact.get("result_stated"))
+    return bool(fact["value"] or fact.get("value_stated"))
+
+
+def source_text(fact: dict) -> str:
+    """Use a literal quote as the match target for a finding with no reported number."""
+    if fact.get("value_type") == "qualitative":
+        return next((item["quote"] for item in fact["evidence"] if item["quote"].strip()), "")
+    return fact.get("value_stated") or fact["value"]
 
 
 def section_of(document: dict, page: int, stated: str) -> str:
@@ -144,14 +166,15 @@ def provenance(
             if type(p) is int and 1 <= p <= len(pages)
         }
     )
-    stated = fact.get("value_stated") or fact["value"]
+    stated = source_text(fact)
     # A value without digits (Yes, No, N) appears on almost any page, so for those the
     # fact's own quote must be on the page too.
-    wordy = not any(ch.isdigit() for ch in stated)
+    wordy = fact.get("value_type") == "qualitative" or not any(ch.isdigit() for ch in stated)
     found = [
         p
         for p in cited
-        if contains(stated, pages[p - 1])
+        if stated
+        and contains(stated, pages[p - 1])
         and (
             not wordy
             or any(len(norm(e["quote"])) >= 8 and contains(e["quote"], pages[p - 1]) for e in fact["evidence"])
@@ -225,7 +248,7 @@ def provenance(
 
 # Values the model labels on purpose as something other than an achieved result. They are kept
 # in results.csv with their value_type, so being "not an actual result" is not a problem for them.
-LABELLED_VALUE_TYPES = {"context", "milestone"}
+LABELLED_VALUE_TYPES = {"context", "milestone", "qualitative"}
 
 
 def review_flags(fact: dict, row: dict, source: dict) -> tuple[list[tuple[str, str]], list[str]]:
@@ -260,8 +283,14 @@ def review_flags(fact: dict, row: dict, source: dict) -> tuple[list[tuple[str, s
         ),
         (bool(odd_quotes), "note: quote check " + ", ".join(dict.fromkeys(odd_quotes))),
         (row["metric"].startswith("CANDIDATE:"), "note: new metric (not in the vocabulary yet)"),
-        (row["value"] is None, "note: value is qualified or not a plain number"),
-        (not row["unit"], "note: unit not in the vocabulary"),
+        (
+            row["value"] is None and row["value_type"] != "qualitative",
+            "note: value is qualified or not a plain number",
+        ),
+        (
+            not row["unit"] and row["value_type"] != "qualitative",
+            "note: unit not in the vocabulary",
+        ),
         (
             bool(fact.get("beneficiary_stated")) and not row["target_beneficiary"],
             "note: beneficiary not in the vocabulary",
@@ -307,8 +336,10 @@ def template_row(
         else None,
         location=fact.get("location_stated", ""),
         target_beneficiary=canonical(fact.get("beneficiary_stated", ""), "target_beneficiary"),
+        beneficiary_stated=fact.get("beneficiary_stated", ""),
         intervention=fact.get("intervention_stated", ""),
         value_type=fact.get("value_type", ""),
+        **{key: fact.get(key, "") for key in NOVEMBER_RESULT_FIELDS},
         **{key: value for key, value in source.items() if key in RESULT_COLUMNS},
     )
     problems, notes = review_flags(fact, row, source)
@@ -334,7 +365,10 @@ def mark_conflicts(rows: list[dict]) -> None:
                 "unit_stated",
                 "scope",
                 "location",
+                "beneficiary_stated",
+                "intervention",
                 "year",
+                "value_type",
             )
         )
         claims.setdefault(key, []).append(row)
@@ -401,6 +435,10 @@ def export_template(run_dir: Path, projects: list[dict]) -> tuple[list[dict], li
             "start_year",
             "closure_year",
             "location_count",
+            "implementation_location_count",
+            "budget_year",
+            "approval_year",
+            "budget_share_africa_agri",
             "budget_total",
             "budget_lead_share",
             "disbursed",

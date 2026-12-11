@@ -4,6 +4,7 @@ Run from rag-pipeline/ (no network, no API key, no cost):
     python -m unittest discover -s tests
 """
 
+import csv
 import json
 import sys
 import tempfile
@@ -99,6 +100,22 @@ class FakeClient:
                 for f in FIELDS[group]
             ]
         )
+        if group == "interventions":
+            facts = [
+                {
+                    **facts[0],
+                    "value": "hectares restored",
+                    "status": "present",
+                    "evidence": [{"quote": "12.5 hectares restored", "pages": [2]}],
+                    "details": [
+                        {
+                            "field": "evidence_depth",
+                            "value": "1",
+                            "evidence": [{"quote": "12.5 hectares restored", "pages": [2]}],
+                        }
+                    ],
+                }
+            ]
         text = json.dumps({"facts": facts, "notes": ""})
         return {
             "status": "completed",
@@ -186,7 +203,7 @@ class Workflows(unittest.TestCase):
     # ------------------------------------------------------------------------------------------
 
     def test_all_methods_share_tasks_outputs_and_review(self) -> None:
-        """45 jobs differ only in evidence; resume is free; scores, exports and pages for all."""
+        """Jobs share prompts and schemas; intervention detail evidence survives export."""
         prepared, errors = prepare(self.docs)
         self.assertEqual(errors, [])
         planned = jobs(self.docs, list(METHODS), list(GROUPS), 1)
@@ -194,14 +211,14 @@ class Workflows(unittest.TestCase):
         start_run(output, planned, prepared, self.config, False)
         client = FakeClient()
         self.assertTrue(execute(planned, prepared, self.config, client, output, cache))
-        self.assertEqual(len(client.calls), 45)
+        self.assertEqual(len(client.calls), 54)
         for group in GROUPS:
             bodies = [b for b in client.calls if b["text"]["format"]["name"] == group]
             common = [{**b, "input": b["input"][0]["content"][-1]} for b in bodies]
             self.assertTrue(all(b == common[0] for b in common))
         start_run(output, planned, prepared, self.config, True)
         self.assertTrue(execute(planned, prepared, self.config, client, output, cache))
-        self.assertEqual(len(client.calls), 45)              # resume: nothing sent again
+        self.assertEqual(len(client.calls), 54)  # resume: nothing sent again
         with self.assertRaisesRegex(ValueError, "changed"):
             start_run(output, planned, prepared, {**self.config, "pdf_detail": "high"}, True)
 
@@ -227,9 +244,16 @@ class Workflows(unittest.TestCase):
                    + [f"paper{i}/{f}.csv" for i in (1, 2, 3) for f in ("facts", "results", "projects")]),
         )
         self.assertFalse(list(exports.rglob("*.json")))      # no JSON copies, no R-style tables
-        facts = (exports / "paper1" / "facts.csv").read_text(encoding="utf-8-sig")
-        self.assertIn("project_title", facts)                # every task's facts, not just results
-        hybrid = next(r for r in tables["results"] if r["method"] == "hybrid" and r["project_code"] == "D1")
+        with (exports / "paper1" / "facts.csv").open(encoding="utf-8-sig", newline="") as stream:
+            facts = [f for f in csv.DictReader(stream) if f["method"] == "hybrid"]
+        self.assertIn("project_title", {f["field"] for f in facts})
+        intervention = next(f for f in facts if f["task"] == "interventions")
+        detail = json.loads(intervention["details"])[0]
+        self.assertEqual(intervention["value"], "hectares restored")
+        self.assertEqual(detail["evidence"], [{"quote": "12.5 hectares restored", "pages": [2]}])
+        hybrid = next(
+            r for r in tables["results"] if r["method"] == "hybrid" and r["project_code"] == "D1"
+        )
         self.assertEqual((hybrid["chunk_id"], hybrid["section"]), ("paper1_c0001", "annex"))
 
     def test_inputs_come_from_parsed_sections_and_step03_chunks(self) -> None:
@@ -389,7 +413,9 @@ class Workflows(unittest.TestCase):
 
     def test_labelled_values_and_review_flags(self) -> None:
         """Context and milestone rows are kept with their value_type; only real problems need review."""
-        doc = self.make_report("D4", "paper4", extra_page="Plan adopted: Yes")   # page 4
+        doc = self.make_report(
+            "D4", "paper4", extra_page="Plan adopted: Yes. Upkeep declined after handover."
+        )
         planned = jobs([doc], ["full_parsed"], ["results"], 1)
         prepared, _ = prepare([doc])
         output = self.directory / "labels"
@@ -404,6 +430,17 @@ class Workflows(unittest.TestCase):
             result_fact(value="", value_stated="Yes", metric="unsupported milestone", value_type="milestone",
                         evidence=[{"quote": "this sentence is not in the report", "pages": [4]}]),
             result_fact(value="12.5", value_stated="12.5", metric="a target", value_type="target"),
+            result_fact(
+                value="",
+                value_stated="",
+                metric="upkeep",
+                unit="",
+                value_type="qualitative",
+                result_stated="Upkeep declined after handover.",
+                result_direction="negative",
+                evidence=[{"quote": "Upkeep declined after handover.", "pages": [4]}],
+            ),
+            result_fact(metric="beneficiary income", unit="USD"),
         ]
         write_json(output / planned[0]["path"] / "result.json",
                    {"status": "completed", "answer": {"facts": facts, "notes": ""}})
@@ -416,6 +453,10 @@ class Workflows(unittest.TestCase):
         self.assertEqual((rows["unsupported milestone"]["verified"], rows["unsupported milestone"]["needs_review"]), (False, True))
         self.assertTrue(rows["a target"]["needs_review"])   # a target exported as a result is a problem
         self.assertIn("not_actual_result", rows["a target"]["review_details"])
+        self.assertIsNone(rows["upkeep"]["value"])
+        self.assertTrue(rows["upkeep"]["verified"])
+        self.assertEqual(rows["upkeep"]["result_direction"], "negative")
+        self.assertFalse(rows["beneficiary income"]["needs_review"])
 
     def test_embedding_cache_is_one_file_and_survives_a_crash(self) -> None:
         """One .npz per report; vectors are saved per batch, so a rerun only pays for the rest."""

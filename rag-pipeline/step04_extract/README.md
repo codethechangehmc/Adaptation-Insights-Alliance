@@ -10,13 +10,14 @@ model, prompts, output format and checks.
 | `full_parsed` | every block of step 02's parsed output, in reading order, with PDF page markers |
 | `hybrid` | about 12,000 tokens of step 03's chunks, picked by BM25 (keywords) + embeddings (meaning) |
 
-Each report gets five separate tasks: identity, geography, rationale, results, finance.
+Each report gets six separate tasks: identity, geography, rationale, results, finance and
+interventions. The intervention task also enumerates named places and actions with no measured result.
 
 | | |
 |---|---|
 | Reads | `data/01_raw/<paper>.pdf`, `data/02_parsed/<paper>/sections.json`, `data/03_chunks/<paper>/chunks.jsonl` |
 | Writes | `data/04_extracted/<run-id>/` |
-| Which reports | `config/manifest.json`: project code, paper id, family (`wb_icr` or `agency_evaluation`) |
+| Which reports | `config/manifest.json`: project code, paper id, family and optional project focus. Supported family hints are in `tasks.py`. |
 | Settings | `config/config.json`: model, reasoning effort, budget, search settings, prices (checked 2026-11-17) |
 
 ## Run
@@ -48,7 +49,7 @@ data/04_extracted/<run-id>/
     results.csv        checked results, every report and method
     projects.csv       project fields (title, years, budget, funders...), every report and method
     <paper_id>/
-      facts.csv        everything the model said for this report, all 5 tasks, unchecked
+      facts.csv        raw facts for all tasks, including interventions and named places with cited details
       results.csv      this report's checked results
       projects.csv     this report's project fields
     results.xlsx       the results template filled in (only with --xlsx)
@@ -60,7 +61,11 @@ data/04_extracted/cache/embeddings/<id>.npz   embeddings, one file per report, r
 | Column | Meaning |
 |---|---|
 | `value_stated` / `value` | the value exactly as printed / as a plain number (blank for `>1000`, `about 40%`, `Yes`) |
-| `value_type` | `achieved` (a result), `context` (a figure describing the situation, not a change the project caused), `milestone` (yes/no) |
+| `value_type` | `achieved` (a measured result), `context` (a figure describing the situation), `milestone` (yes/no) or `qualitative` (a concrete finding without a number) |
+| `result_stated`, `result_direction` | standalone statement and reported direction, with citations in the raw facts |
+| `value_qualifier`, `result_value_estimated` | the printed qualifier and the reported precision; ambiguous numbers and bounds stay blank in `value` |
+| `evidence_methodology_stated`, `evidence_source_stated` | wording and data sources tied to the specific result |
+| `relation`, `related_metric_stated` | proposed relation to another reported figure, with the other metric and any distinguishing scope |
 | `result_level` | input / process / output / outcome / impact, from the report's own results framework |
 | `page` | the PDF page (counting the cover as 1) where the value really is |
 | `page_cited` | the page(s) the model cited |
@@ -71,6 +76,13 @@ data/04_extracted/cache/embeddings/<id>.npz   embeddings, one file per report, r
 | `chunk_id`, `section` | hybrid: the chunk the value came from; every method: body / annex / references, from step 03 |
 
 `needs_review = FALSE` means no check fired, not that a person checked the row.
+For qualitative findings, `verified` means the cited finding quote was found on the page.
+
+`projects.csv` keeps `location_count` for the existing count of African implementation
+countries. `implementation_location_count` follows the November codebook and counts the
+finest consistently reported African implementation places. The estimate flag and basis
+refer to this second count. The per-report `facts.csv` carries exact project evidence and
+one row per intervention or named place, with a JSON array of quoted details and PDF pages.
 
 ## What happens in a run
 
@@ -89,3 +101,12 @@ Design choices and their reasons: [DECISIONS.md](DECISIONS.md). Tests: `python -
 - The model cites printed page numbers in `full_pdf` and page ranges in split tables; `page_repaired` shows how often.
 - No method sends figure images or runs OCR, so scanned pages and charts without text can't be extracted.
 - The metric vocabulary has 27 terms, so most metrics come out as `CANDIDATE: ...` until the list grows.
+- The November codebook informs extraction. The current exports still use the Python template
+  and its exact aliases. The separate controlled vocabulary, actor/place registers, confirmed
+  result-to-intervention joins, source-by-field workbook checks and multi-report consolidation
+  belong to a harmonization pass. Reference links, exchange rates, QA and calculated fields
+  should be supplied by their owning systems or derived after extraction.
+- R v18 scans the report passage by passage and reconciles table, narrative and intervention
+  outputs. Each Python task sees one evidence packet per method. Hybrid can miss a detail if
+  its retrieved packet omits the passage, and the result task only makes evidence-based links
+  to intervention wording. Reported relationships are candidates for review.
