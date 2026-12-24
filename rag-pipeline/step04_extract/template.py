@@ -20,6 +20,7 @@ RESULT_COLUMNS = SCHEMA["columns"] + [
     "source_block_id",
     "review_details",
     "duplicates_merged",
+    "figure_image",
 ]
 PROJECT_COLUMNS = [
     "project_code",
@@ -100,6 +101,59 @@ def numeric(value: str) -> int | float | None:
     return int(parsed) if parsed == parsed.to_integral() else float(parsed)
 
 
+NUMBER_WORDS = {
+    word: value
+    for value, word in enumerate(
+        "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+        "fifteen sixteen seventeen eighteen nineteen twenty".split()
+    )
+}
+SCALES = {"thousand": 1_000, "million": 1_000_000, "billion": 1_000_000_000}
+
+
+def printed_number(text: str) -> int | float | None:
+    """Read the number from a printed value that carries its unit: "615 households" -> 615.
+
+    Also "7 913 Households", "8,5 km" (decimal comma), "1.2 million" and "two". Blank when the text
+    is not one exact number: ">1000", "about 40", "3 of 5", "49 (8 800 ml)", "Yes".
+    """
+    text = text.strip()
+    plain = numeric(text)
+    if plain is not None:
+        return plain
+    first = re.match(r"[a-z]+", text.casefold())
+    if first and first.group() in NUMBER_WORDS and not re.search(r"\d|\b(to|or|of|out)\b", text.casefold()):
+        value, rest = NUMBER_WORDS[first.group()], text[first.end():]
+    else:
+        found = re.match(r"\d{1,3}(?:[ \u00a0\u202f,]\d{3})+(?:\.\d+)?(?![\d,.]*\d)|\d+(?:[.,]\d+)?(?![\d,.]*\d)", text)
+        if not found:
+            return None
+        digits, rest = found.group(), text[found.end():]
+        if re.fullmatch(r"\d+,\d{1,2}", digits):
+            digits = digits.replace(",", ".")               # 8,5 km
+        parsed = number(re.sub(r"[ \u00a0\u202f,]", "", digits))
+        if parsed is None:
+            return None
+        value = int(parsed) if parsed == parsed.to_integral() else float(parsed)
+    # A second number, a range or a "+" means it is not one exact value ("m3" and "CO2" are units).
+    if re.search(r"(?<![A-Za-z\d])\d|^\s*[-\u2013+]", rest):
+        return None
+    scale = re.match(r"\s*(thousand|million|billion)\b", rest.casefold())
+    if scale:
+        value = round(value * SCALES[scale.group(1)], 6)
+        value = int(value) if value == int(value) else value
+    return value
+
+
+def result_value(fact: dict) -> int | float | None:
+    """The number for the value column; blank if our reading and the model's own number disagree."""
+    stated = fact.get("value_stated") or fact["value"]
+    ours, model = printed_number(stated), numeric(fact["value"])
+    if numeric(stated) is None and ours is not None and model is not None and ours != model:
+        return None
+    return ours
+
+
 def unique_claims(facts: list[dict]) -> list[tuple[dict, str, int]]:
     """Merge exact repeated claims only, retaining conflicting values and all their evidence."""
     grouped = {}
@@ -130,6 +184,32 @@ def section_of(document: dict, page: int, stated: str) -> str:
     with_value = [c for c in on_page if contains(stated, c["text"])]
     chosen = (with_value or on_page)[:1]
     return chosen[0].get("section_kind", "") if chosen else ""
+
+
+def cited_figure(fact: dict, packet: dict) -> dict | None:
+    """The attached figure image the model says it read this value from, if we really sent it."""
+    wanted = fact.get("figure_id", "").strip().strip("[]").split(";")[0].strip()
+    return next((i for i in packet.get("images", []) if wanted and i["id"] == wanted), None)
+
+
+def figure_source(source: dict, figure: dict, document: dict, method: str) -> dict:
+    """Point a value read from an image at its PNG. No text search can confirm it, even when the
+    same digits happen to be on the page, so it is never marked verified."""
+    paper = Path(document["pdf"]).stem
+    return {
+        **source,
+        "page": figure["page"],
+        "page_repaired": False,
+        "also_pages": "",
+        "chunk_id": figure["id"] if method == "hybrid" else "",
+        "source_block_id": figure["id"],
+        "source_kind": "figure",
+        "section": section_of(document, figure["page"], figure["id"]),
+        "verified": False,
+        "relocated_from": [],
+        "suspect": False,
+        "figure_image": f"02_parsed/{paper}/{figure['image']}",
+    }
 
 
 def provenance(
@@ -246,8 +326,29 @@ def review_flags(fact: dict, row: dict, source: dict) -> tuple[list[tuple[str, s
     checks = source["quote_checks"]
     bad_quotes = [c for c in checks if c in ("not_found_needs_review", "invalid_page")]
     odd_quotes = [c for c in checks if c not in ("exact", "normalized", "joined_passages", "table_cells") and c not in bad_quotes]
+    # The model often adds the table's column headers as a second quote, written as the parser joins
+    # them, which the PDF doesn't contain. If the quote with the value is real, that's only a note.
+    stated = fact.get("value_stated") or fact["value"]
+    real = ("exact", "normalized", "joined_passages", "table_cells", "found_other_page")
+    if any(c in real and contains(stated, e["quote"]) for c, e in zip(checks, fact["evidence"], strict=True)):
+        odd_quotes += [c for c in bad_quotes if c != "invalid_page"]
+        bad_quotes = [c for c in bad_quotes if c == "invalid_page"]
+    from_figure = bool(source.get("figure_image"))
+    if from_figure:      # the quote is text inside a picture, so the PDF's text can't confirm it
+        bad_quotes, odd_quotes = [], []
     problem_checks = [
-        (not row["verified"], "not_on_page", "Stated value not found on a cited PDF page"),
+        (from_figure, "other", "Read from a figure image; check it against figure_image"),
+        (
+            bool(fact.get("figure_id")) and not from_figure,
+            "other",
+            "Cites a figure image that was not sent: " + fact.get("figure_id", ""),
+        ),
+        (not row["verified"] and not from_figure, "not_on_page", "Stated value not found on a cited PDF page"),
+        (
+            bool(fact.get("conflicts_with")),
+            "duplicate_check",
+            "The report prints a different value elsewhere: " + fact.get("conflicts_with", ""),
+        ),
         (source["suspect"], "suspect_table", "Matched parser block has suspect-table flags"),
         (not checks, "other", "No evidence quoted"),
         (bool(bad_quotes), "other", "Quote not found in the PDF: " + ", ".join(bad_quotes)),
@@ -284,6 +385,9 @@ def template_row(
 ) -> dict:
     """Fill the template columns from literal fields and deterministic checks."""
     source = provenance(fact, document, job, packet, pages)
+    figure = cited_figure(fact, packet)
+    if figure:
+        source = figure_source(source, figure, document, job["method"])
     row = dict.fromkeys(RESULT_COLUMNS, "")
     row.update(
         result_id=f"{Path(document['pdf']).stem}_{job['method']}_t{job['trial']:02d}_{identity[:16]}",
@@ -297,11 +401,11 @@ def template_row(
         metric=canonical(fact["metric"], "result_metric") or f"CANDIDATE: {fact['metric']}",
         result_level=canonical(fact["indicator_level"], "result_level"),
         value_stated=fact.get("value_stated", ""),
-        value=numeric(fact.get("value_stated") or fact["value"]),
+        value=result_value(fact),
         unit_stated=fact["unit"],
         unit=canonical(fact["unit"], "result_unit"),
-        baseline=numeric(fact.get("baseline_stated", "")),
-        target=numeric(fact.get("target_stated", "")),
+        baseline=printed_number(fact.get("baseline_stated", "")),
+        target=printed_number(fact.get("target_stated", "")),
         year=int(fact["reporting_year"])
         if re.fullmatch(r"\d{4}", fact.get("reporting_year", ""))
         else None,

@@ -1,21 +1,24 @@
 {
-  "model": "gpt-5.4-mini-2026-03-17",
-  "reasoning_effort": "low",
+  "model": "gpt-6.1-terra",
+  "reasoning_effort": "medium",
   "pdf_detail": "low",
   "embedding_model": "text-embedding-3-small",
   "dimensions": 1536,
   "budget_usd": 3.0,
   "context_limit": 400000,
   "packet_tokens": 12000,
+  "results_packet_tokens": 24000,
   "candidate_count": 20,
+  "figure_count": 15,
   "rrf_constant": 60,
-  "output_tokens": 4096,
-  "results_output_tokens": 24576,
+  "output_tokens": 16384,
+  "results_output_tokens": 65536,
   "prices_per_million": {
-    "input": 0.75,
-    "cached_input": 0.075,
-    "output": 4.5,
+    "input": 1.0,
+    "cached_input": 0.05,
+    "cache_write": 1.25,
+    "output": 5.0,
     "embedding": 0.02
   },
-  "prices_checked": "2026-11-17"
+  "prices_checked": "2026-12-24"
 }

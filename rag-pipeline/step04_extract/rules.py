@@ -44,7 +44,13 @@ def fact_flags(fact: dict) -> list[str]:
     if number(fact["value"]) is None:
         flags.append("not_plain_numeric")
     text = norm(fact["metric"] + " " + fact["unit"])
-    if re.search(r"\b(usd|eur|dollars?|budget|disbursement|expenditure)\b", text):
+    # Project money is not a result; income, crop value or savings in the same currency are.
+    spending = re.search(r"\b(budget|disburse(d|ment)|expenditure|cofinancing)\b", text)
+    currency = re.search(r"\b(usd|eur|dollars?)\b", text)
+    economic = re.search(
+        r"\b(incomes?|revenues?|profits?|margins?|earnings|wages?|sales|savings|losses|yields?|value|productivity)\b", text
+    )
+    if spending or (currency and not economic):
         flags.append("finance_not_result")
     if re.search(
         r"sample size|respondents? surveyed|focus groups? held|interviews? conducted", text

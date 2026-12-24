@@ -59,7 +59,7 @@ class Client:
             started = time.monotonic()
             try:
                 response = self.session.post(
-                    "https://api.openai.com/v1/" + endpoint, timeout=(15, 240), **kwargs
+                    "https://api.openai.com/v1/" + endpoint, timeout=(15, 900), **kwargs
                 )
             except requests.RequestException:
                 row["status"] = "unknown_cost_network_error"
@@ -138,9 +138,12 @@ def usage_cost(usage: dict, config: dict, embedding: bool = False) -> float:
     prices = config["prices_per_million"]
     if embedding:
         return usage["total_tokens"] * prices["embedding"] / 1_000_000
-    cached = usage.get("input_tokens_details", {}).get("cached_tokens", 0)
+    details = usage.get("input_tokens_details", {})
+    cached = details.get("cached_tokens", 0)
+    written = details.get("cache_write_tokens", 0)     # part of input_tokens, billed at its own price
     return (
-        (usage["input_tokens"] - cached) * prices["input"]
+        (usage["input_tokens"] - cached - written) * prices["input"]
         + cached * prices["cached_input"]
+        + written * prices.get("cache_write", prices["input"])
         + usage["output_tokens"] * prices["output"]
     ) / 1_000_000

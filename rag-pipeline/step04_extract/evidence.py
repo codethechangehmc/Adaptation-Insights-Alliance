@@ -20,10 +20,12 @@ def pdf_pages(path: Path) -> tuple[str, ...]:
     correct quote still matches (P007 page 6). The original text stays first, so
     real hyphenated words still match too.
     """
-    import pymupdf
+    import pypdfium2
 
-    with pymupdf.open(path) as document:
-        pages = [page.get_text() for page in document]
+    with pypdfium2.PdfDocument(path) as document:
+        pages = [page.get_textpage().get_text_bounded() for page in document]
+    # PDFium ends lines with \r\n and marks a line-end hyphen with \x02 (or U+FFFE).
+    pages = [re.sub(r"[\ufffe\x02]\s*", "-\n", text.replace("\r\n", "\n")) for text in pages]
     joined = [re.sub(r"(\w)-[ \t]*\n[ \t]*(\w)", r"\1\2", text) for text in pages]
     return tuple(
         text if text == fixed else text + "\n" + fixed

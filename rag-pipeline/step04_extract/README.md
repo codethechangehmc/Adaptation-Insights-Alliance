@@ -8,7 +8,7 @@ model, prompts, output format and checks.
 |---|---|
 | `full_pdf` | the original PDF, uploaded as a file |
 | `full_parsed` | every block of step 02's parsed output, in reading order, with PDF page markers |
-| `hybrid` | about 12,000 tokens of step 03's chunks, picked by BM25 (keywords) + embeddings (meaning) |
+| `hybrid` | about 12,000 tokens of step 03's chunks (24,000 for the results task), picked by BM25 (keywords) + embeddings (meaning) |
 
 Each report gets five separate tasks: identity, geography, rationale, results, finance.
 
@@ -17,7 +17,41 @@ Each report gets five separate tasks: identity, geography, rationale, results, f
 | Reads | `data/01_raw/<paper>.pdf`, `data/02_parsed/<paper>/sections.json`, `data/03_chunks/<paper>/chunks.jsonl` |
 | Writes | `data/04_extracted/<run-id>/` |
 | Which reports | `config/manifest.json`: project code, paper id, family (`wb_icr` or `agency_evaluation`) |
-| Settings | `config/config.json`: model, reasoning effort, budget, search settings, prices (checked 2026-11-17) |
+| Settings | `config/config.json`: model, reasoning effort, budget, search settings, prices (checked 2026-12-24) |
+
+## Figures: the printed numbers only rule
+
+For the results task, `hybrid` and `full_parsed` also send the PNGs that step 02 saved for each figure
+(`hybrid`: up to 15 per report, picked by their own small search; `full_parsed`: all of them).
+
+**The model may only take a number from a figure if that number is printed in it.** It must not
+estimate a value from a bar's height, a point's position, an axis or a gridline.
+
+- Taken: a bar labelled `11.00` in a groundwater chart.
+- Not taken: an unlabelled bar that ends a bit below 2.00. No number is better than a guessed one.
+
+So results that appear only as unlabelled bars or lines are missing from `results.csv` on purpose.
+Every value read from a figure has `source_kind = figure`, `verified = FALSE` and `needs_review = TRUE`,
+and `figure_image` gives the PNG to check it against. The rule is `FIGURE_RULES` in [tasks.py](tasks.py);
+the reasons are in [DECISIONS.md](DECISIONS.md), "Figures".
+
+### To consider: charts without printed numbers
+
+Some charts hold important results but print no numbers, only bars or lines against an axis. The rule
+above skips them, so that information is lost unless the text or a table also states it. We still need
+to decide how to handle these.
+
+Example: in the Morocco final evaluation (PDF page 78), the starting value for irrigation water appears
+as an unlabelled bar at about 1.8 DH/m3, and the text beside the chart doesn't give the number.
+
+Options to think through:
+
+- **Estimate, but label it.** Let the model read the value off the axis and give it its own `value_type`
+  (e.g. `estimated_from_chart`), so it can't be mixed up with a printed number.
+- **Record the trend only.** For example "increased from the baseline to 2022, still below target", with no number.
+- **List them for a person.** Output the charts that were skipped, with their PNGs, to be read by hand.
+
+Before allowing estimates, test them on charts whose real values are known from a table, to see how far off they are.
 
 ## Run
 
@@ -39,8 +73,8 @@ data/04_extracted/<run-id>/
   run.json             frozen settings, input fingerprints and code fingerprints (a changed input = a new run)
   prepared/<id>.json   the inputs as the model sees them, plus parse-gap diagnostics
   t01/<method>/<id>/<task>/
-      packet.json      the evidence sent (hybrid: the chosen chunks and the search rankings)
-      request.json     exactly what was sent
+      packet.json      the evidence sent (hybrid: the chosen chunks and the search rankings; figure images)
+      request.json     what was sent (figure images are written as file path + hash, not as image data)
       response.json    the raw reply
       result.json      the checked answer
   ledger.json          every API call: tokens, cost, status
@@ -59,7 +93,7 @@ data/04_extracted/cache/embeddings/<id>.npz   embeddings, one file per report, r
 
 | Column | Meaning |
 |---|---|
-| `value_stated` / `value` | the value exactly as printed / as a plain number (blank for `>1000`, `about 40%`, `Yes`) |
+| `value_stated` / `value` | the value exactly as printed / as a plain number: `615 households` gives 615 (blank for `>1000`, `about 40%`, `Yes`, or if our reading and the model's differ) |
 | `value_type` | `achieved` (a result), `context` (a figure describing the situation, not a change the project caused), `milestone` (yes/no) |
 | `result_level` | input / process / output / outcome / impact, from the report's own results framework |
 | `page` | the PDF page (counting the cover as 1) where the value really is |
@@ -68,6 +102,7 @@ data/04_extracted/cache/embeddings/<id>.npz   embeddings, one file per report, r
 | `verified` | the value is printed on `page` (for values without digits, its quote must be there too) |
 | `needs_review` | an automatic check found a possible problem; `review_reason` and `review_details` say which |
 | `review_details` | the problems, then `note:` items that are to-dos, not errors (new metric, repaired page...) |
+| `figure_image` | the PNG (under `data/`) a value was read from; blank for text and tables |
 | `chunk_id`, `section` | hybrid: the chunk the value came from; every method: body / annex / references, from step 03 |
 
 `needs_review = FALSE` means no check fired, not that a person checked the row.
@@ -87,5 +122,6 @@ Design choices and their reasons: [DECISIONS.md](DECISIONS.md). Tests: `python -
 ## Known limits
 
 - The model cites printed page numbers in `full_pdf` and page ranges in split tables; `page_repaired` shows how often.
-- No method sends figure images or runs OCR, so scanned pages and charts without text can't be extracted.
+- Chart values without a printed number are skipped (see "Figures" above). No OCR, so scanned pages can't be
+  extracted by `hybrid` or `full_parsed`.
 - The metric vocabulary has 27 terms, so most metrics come out as `CANDIDATE: ...` until the list grows.

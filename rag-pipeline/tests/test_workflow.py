@@ -16,12 +16,11 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
-import pymupdf
 import requests
 
 from step03_chunk.chunk import PaperChunker
 from step04_extract import extract
-from step04_extract.api import BudgetError, Client
+from step04_extract.api import BudgetError, Client, usage_cost
 from step04_extract.evidence import check_quote, pdf_pages, quote_pages
 from step04_extract.exports import export_run
 from step04_extract.files import CONFIG, fingerprint, read_json, write_json
@@ -29,10 +28,37 @@ from step04_extract.inputs import full_text, load_manifest, prepare_document
 from step04_extract.retrieval import embeddings, pack
 from step04_extract.runner import dry_plan, execute, jobs, prepare, start_run
 from step04_extract.tasks import FIELDS, GROUPS, METHODS, RESULT_CONTEXT_FIELDS
+from step04_extract.rules import content_flags
+from step04_extract.template import printed_number, result_value
 from step04_extract.workbook import export_xlsx
 from step05_evaluate.compare import is_match, note_results, numbers
 from step05_evaluate.report import report
 from step05_evaluate.scoring import evaluate
+
+
+def write_pdf(path: Path, pages: list[str]) -> None:
+    """Write a tiny text PDF, one string per page, so the tests need no PDF-writing package."""
+    kids = " ".join(f"{4 + 2 * i} 0 R" for i in range(len(pages)))
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    for i, text in enumerate(pages):
+        safe = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        lines = " ".join(f"({line}) Tj T*" for line in safe.split("\n"))
+        stream = f"BT /F1 11 Tf 14 TL 72 720 Td {lines} ET"
+        objects.append("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                       f"/Resources << /Font << /F1 3 0 R >> >> /Contents {5 + 2 * i} 0 R >>")
+        objects.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
+    data, offsets = "%PDF-1.4\n", []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(data))
+        data += f"{number} 0 obj\n{body}\nendobj\n"
+    table = "".join(f"{offset:010d} 00000 n \n" for offset in offsets)
+    data += (f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n{table}"
+             f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{len(data)}\n%%EOF\n")
+    path.write_bytes(data.encode("latin-1"))
 
 
 def result_fact(**changes) -> dict:
@@ -136,10 +162,7 @@ class Workflows(unittest.TestCase):
         pdf = self.directory / "raw" / f"{paper}.pdf"
         pdf.parent.mkdir(parents=True, exist_ok=True)
         pages = ["Report 2019. Project P123.", "12.5 hectares restored", "Target: 90 hectares."]
-        with pymupdf.open() as document:
-            for text in pages + ([extra_page] if extra_page else []):
-                document.new_page().insert_text((72, 72), text)
-            document.save(pdf)
+        write_pdf(pdf, pages + ([extra_page] if extra_page else []))
         write_json(
             self.directory / "parsed" / paper / "sections.json",
             {"sections": [{"heading": "Results", "pages": [2, 2], "content": ["12.5 hectares restored"]}]},
@@ -312,6 +335,92 @@ class Workflows(unittest.TestCase):
             client.assert_not_called()
             key.assert_not_called()
 
+    def test_figure_images_reach_the_model_and_are_flagged(self) -> None:
+        """The results task gets figure PNGs (hybrid: the chosen ones); values read from them need review."""
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + (64).to_bytes(4, "big") + (33).to_bytes(4, "big")
+        saved = self.directory / "parsed" / "paper1" / "figures" / "chart.png"
+        saved.parent.mkdir(parents=True)
+        saved.write_bytes(png)
+        write_json(self.doc["sections"], {"sections": [{"heading": "Results", "pages": [2, 3], "content": [
+            {"type": "text", "text": "12.5 hectares restored", "pages": [2, 2]},
+            {"type": "figure", "caption": "Water level", "labels": "", "image": "figures/chart.png",
+             "text": "Figure: Water level", "pages": [3, 3]},
+            {"type": "figure", "caption": "Lost", "labels": "", "image": "figures/lost.png",
+             "text": "Figure: Lost", "pages": [3, 3]},
+        ]}]})
+        self.write_chunks("paper1", [
+            chunk_line("paper1", 0, "12.5 hectares restored", [2, 2]),
+            {**chunk_line("paper1", 1, "Figure: Water level", [3, 3], "figure"), "image": "figures/chart.png"},
+        ])
+        document = prepare_document(self.doc)
+        self.assertEqual(document["diagnostics"]["figure_image_tokens"], 5)       # 2 x 2 patches x 1.2
+        self.assertEqual(document["diagnostics"]["figure_images_missing"], ["figures/lost.png"])
+
+        planned = jobs([self.doc], list(METHODS), ["identity", "results"], 1)
+        output, client = self.directory / "figures-run", FakeClient()
+        start_run(output, planned, {"D1": document}, self.config, False)
+        self.assertTrue(execute(planned, {"D1": document}, self.config, client, output, self.directory / "cache"))
+        for job, body in zip(planned, client.calls, strict=True):
+            images = [i for i in body["input"][0]["content"] if i["type"] == "input_image"]
+            expected = job["group"] == "results" and job["method"] != "full_pdf"
+            self.assertEqual(len(images), int(expected), job["id"])
+            self.assertNotIn("base64", (output / job["path"] / "request.json").read_text(encoding="utf-8"))
+
+        packet = read_json(output / "t01" / "hybrid" / "D1" / "results" / "packet.json")
+        self.assertEqual(packet["figures"], ["paper1_c0001"])
+        self.assertIn("12.5 hectares restored", packet["text"])      # the text beside the figure
+
+        # "90" is also printed on page 3, but a value read from a picture still counts as unverified.
+        path = output / "t01" / "hybrid" / "D1" / "results" / "result.json"
+        result = read_json(path)
+        result["answer"]["facts"] = [
+            result_fact(value="90", value_stated="90", figure_id="paper1_c0001",
+                        evidence=[{"quote": "Current value 90", "pages": [3]}]),
+            result_fact(metric="other", figure_id="paper1_c0099"),
+        ]
+        write_json(path, result)
+        chart, unknown = [r for r in export_run(output)["results"] if r["method"] == "hybrid"]
+        self.assertEqual((chart["source_kind"], chart["page"], chart["verified"], chart["needs_review"]),
+                         ("figure", 3, False, True))
+        self.assertEqual(chart["figure_image"], "02_parsed/paper1/figures/chart.png")
+        self.assertNotIn("Quote not found", chart["review_details"])
+        self.assertIn("not sent", unknown["review_details"])
+
+    def test_printed_numbers_money_conflicts_and_cost(self) -> None:
+        """Values with units become numbers; project money, conflicts and cache writes are handled."""
+        for text, expected in {
+            "615 households": 615, "7 913 Households": 7913, "8,5 km": 8.5, "4.8 DH/m3": 4.8, "two": 2,
+            "1.2 million": 1200000, "12,500": 12500, "86.3%": 86.3,
+            ">1000": None, "about 40": None, "3 of 5": None, "49 (8 800 ml)": None, "15-20": None, "Yes": None,
+        }.items():
+            self.assertEqual(printed_number(text), expected, text)
+        self.assertIsNone(result_value(result_fact(value="6", value_stated="5 farmers")))    # they disagree
+
+        self.assertIn("finance_not_result", content_flags(result_fact(metric="Total disbursement", unit="USD")))
+        self.assertIn("finance_not_result", content_flags(result_fact(metric="Grant amount", unit="USD")))
+        self.assertEqual(content_flags(result_fact(metric="Farm income per hectare", unit="USD")), [])
+
+        doc = self.make_report("D4", "paper4", extra_page="12.5 hectares restored in the northern project area")
+        output = self.run_fake([doc], ["hybrid"], ["results"], "conflict")
+        path = output / "t01" / "hybrid" / "D4" / "results" / "result.json"
+        result = read_json(path)
+        headers = {"quote": "Indicator / Recent value | Indicator / Target", "pages": [2]}
+        good = result_fact()["evidence"]
+        result["answer"]["facts"] = [
+            result_fact(evidence=good + [headers]),
+            result_fact(metric="area", conflicts_with="90"),
+            result_fact(metric="invented", evidence=[{"quote": "restored 12.5 acres of reef", "pages": [4]}]),
+        ]
+        write_json(path, result)
+        fine, conflict, invented = export_run(output)["results"]
+        self.assertFalse(fine["needs_review"])                       # only the header quote is not in the PDF
+        self.assertEqual((conflict["needs_review"], conflict["review_reason"]), (True, "duplicate_check"))
+        self.assertIn("Quote not found", invented["review_details"])
+
+        usage = {"input_tokens": 1000, "output_tokens": 0,
+                 "input_tokens_details": {"cached_tokens": 100, "cache_write_tokens": 800}}
+        self.assertAlmostEqual(usage_cost(usage, self.config), (100 * 1 + 100 * 0.05 + 800 * 1.25) / 1e6)
+
     def test_exports_keep_all_reports_and_literal_values(self) -> None:
         """All methods, qualified and zero values, stable IDs, zero/failed reports, workbook."""
         prepared, errors = prepare(self.docs)
@@ -382,9 +491,7 @@ class Workflows(unittest.TestCase):
         self.assertTrue(missing["needs_review"])
 
         hyphenated = self.directory / "hyphen.pdf"
-        with pymupdf.open() as pdf:
-            pdf.new_page().insert_text((72, 72), "the training im-\nproves results")
-            pdf.save(hyphenated)
+        write_pdf(hyphenated, ["the training im-\nproves results"])
         self.assertEqual(quote_pages("training improves results", pdf_pages(hyphenated)), [1])
 
     def test_labelled_values_and_review_flags(self) -> None:
@@ -476,10 +583,9 @@ class Workflows(unittest.TestCase):
         """A table row quote passes when its label and cells are on the page, even read column by
         column; compare reads '10 000' as one number and matches Yes/No only with the metric."""
         table_pdf = self.directory / "table.pdf"
-        with pymupdf.open() as pdf:   # the text layer lists values, then dates, like World Bank ICRs
-            pdf.new_page().insert_text((72, 72), "Technologies generated\nNumber\n0.00\n115.00\n175.00\n"
-                                                 "14-Mar-2013\n14-Mar-2013\n31-Jan-2020")
-            pdf.save(table_pdf)
+        # The text layer lists values, then dates, like World Bank ICRs.
+        write_pdf(table_pdf, ["Technologies generated\nNumber\n0.00\n115.00\n175.00\n"
+                              "14-Mar-2013\n14-Mar-2013\n31-Jan-2020"])
         pages = pdf_pages(table_pdf)
         row = "| Technologies generated | Number | 0.00 14-Mar-2013 | 115.00 14-Mar-2013 |  | 175.00 31-Jan-2020 |"
         self.assertEqual(check_quote({"quote": row, "pages": [1]}, pages), "table_cells")

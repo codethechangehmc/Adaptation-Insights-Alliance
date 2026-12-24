@@ -1,6 +1,6 @@
 """The same five tasks and strict response schemas for every evidence method."""
 
-VERSION = "extract-v4-labelled"
+VERSION = "extract-v6-economic-results"
 RESULT_CONTEXT_FIELDS = {
     "value_stated": "Actual value exactly as printed, preserving commas, signs, ~, > and %.",
     "baseline_stated": "Baseline for this same indicator, unit and scope, or empty.",
@@ -9,6 +9,8 @@ RESULT_CONTEXT_FIELDS = {
     "location_stated": "Location attached to this value; project-wide only when explicitly a project total.",
     "beneficiary_stated": "Beneficiary population attached to this value, as printed, or empty.",
     "intervention_stated": "Short document phrase naming the action producing this result, or empty.",
+    "conflicts_with": "If the document prints a different value for this same indicator, population, place and date: that other value as printed. Otherwise empty.",
+    "figure_id": "Only if the value was read from an attached figure image: the id in that image's label. Otherwise empty.",
 }
 FIELDS = {
     "identity": {
@@ -75,7 +77,10 @@ RESULT_RULES = """Find ALL actual quantitative results, including zero, failed i
 partial achievement and negative changes. Include the whole-project beneficiary total
 where stated, plus separately scoped subgroup and country values. Read actual-achieved
 columns, never baseline, original/revised target or percent of target achieved.
-Exclude evaluation sample sizes, dates, durations, ratings and money/disbursement.
+Exclude evaluation sample sizes, dates, durations and ratings.
+Exclude the project's own money: budgets, costs, spending, disbursement and (co)financing.
+Economic results for people or production ARE results even though they are money: income,
+crop or production value (e.g. per hectare or per m3 of water), sales, savings, avoided losses.
 Include every quantitative indicator from the results framework or indicator tables,
 including activity counts with a target (days of patrols, inspections, meetings held):
 record what kind of result it is in indicator_level (process for activities carried out,
@@ -90,8 +95,11 @@ twice. Include yes/no milestones from the results framework as results labelled
 value_type=milestone, with value_stated exactly as printed (Yes, No, Y, N, Achieved...).
 Set in_summary=yes when also reported in the executive summary, efficacy narrative
 or outcome-rating justification; no if only in the framework, unknown if unclear.
-If narrative and table conflict, prefer the actual-achieved framework value and
-record the alternative and both supporting passages in notes.
+If the document prints different values for the same indicator, population, place and date
+(e.g. one beneficiary total in the text and another in a table), do not choose: report each as
+its own result with its own evidence, fill conflicts_with on both, and explain in notes.
+Baseline, mid-term and final values of one indicator are not a conflict, nor are values
+that differ only by rounding.
 For every result include value_stated, baseline_stated, target_stated, reporting_year,
 location_stated, beneficiary_stated and intervention_stated. Use an empty string
 for missing context. Baselines and targets belong in baseline_stated/target_stated of
@@ -102,6 +110,18 @@ Do not infer an intervention, beneficiary, location or year from nearby unrelate
 Keep different years, locations and population subgroups as separate results.
 Use indicator_level only where supported: input/process/output/outcome/impact;
 use narrative for unlabeled prose and unknown if no level can be established.
+"""
+
+# The "printed numbers only" rule. Why it exists: DECISIONS.md, "Figures".
+FIGURE_RULES = """Figure images may be attached, each after a label with its id and PDF page.
+From an image, report a value only if that number is printed in it as a data label or as text.
+Never estimate a value from the height of a bar, the position of a point or line, the size of
+a slice, a color, an axis or a gridline. Axis tick numbers are not values. If a chart prints no
+number for a value, leave that value out, and leave baseline_stated or target_stated empty too.
+If the same value is also in the text or a table, cite that instead and leave figure_id empty.
+For a value read from an image, set figure_id to the id in its label, quote the words and number
+as printed in the image, and cite the PDF page in its label.
+Ignore photos, logos and decorative images.
 """
 
 FAMILIES = {
@@ -138,7 +158,7 @@ def task_text(group: str, document: dict) -> str:
         f"TASK: {group}\n{fields}\n"
         "Return every scalar field, with empty values where unsupported. For countries, "
         "funders, implementors and results, use separate facts for distinct entries.\n"
-        + (RESULT_RULES if group == "results" else "")
+        + (RESULT_RULES + FIGURE_RULES if group == "results" else "")
         + FAMILIES.get(document.get("family", ""), "Read the document without layout assumptions.")
         + (f"\nExtract ONLY for this focus project/programme: {focus}" if focus else "")
     )

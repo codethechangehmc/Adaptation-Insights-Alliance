@@ -1,6 +1,7 @@
 """Read each report's inputs: the PDF, step 02's sections.json and step 03's chunks.jsonl."""
 
 import json
+import math
 import re
 from collections import Counter
 from pathlib import Path
@@ -143,8 +144,43 @@ def render_block(block: dict) -> str:
     if not block["text"].strip():
         kind += " without parsed text"
         if block["type"] == "figure":
-            kind += "; image not supplied"
+            kind += "; readable only if its image is attached"
     return f"[{block['id']}; PDF pages {a}-{b}; {kind}; {block['heading']}]\n{block['text']}"
+
+
+def figure_files(folder: Path, blocks: list[dict]) -> dict:
+    """Find the PNG of every figure (saved by step 02) and what each costs to send.
+
+    Returns {image path as written in sections.json: {"file", "tokens", "hash"}}. A missing or
+    unreadable PNG is left out; prepare_document lists it in the diagnostics.
+    """
+    found = {}
+    for image in dict.fromkeys(b.get("image") for b in blocks if b.get("image")):
+        path = folder / image
+        if not path.is_file():
+            continue
+        header = path.read_bytes()[:24]
+        if header[:8] != b"\x89PNG\r\n\x1a\n":
+            continue
+        width, height = int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")
+        # OpenAI, high detail: one token per 32x32 pixel patch, at most 2,500 patches, times 1.2.
+        patches = min(math.ceil(width / 32) * math.ceil(height / 32), 2500)
+        found[image] = {"file": str(path), "tokens": math.ceil(patches * 1.2), "hash": file_hash(path)}
+    return found
+
+
+def figure_images(document: dict, passages: list[dict]) -> list[dict]:
+    """The figure images to send with these passages (chunks or blocks), each file once."""
+    images, seen = [], set()
+    for passage in passages:
+        image = passage.get("image")
+        saved = document.get("figures", {}).get(image)
+        if passage["type"] != "figure" or not saved or image in seen:
+            continue
+        seen.add(image)
+        about = passage.get("search_text") or f"{passage['heading']}\n{passage['text']}"
+        images.append({"id": passage["id"], "page": passage["pages"][0], "image": image, "about": about, **saved})
+    return images
 
 
 def full_text(document: dict) -> str:
@@ -170,6 +206,7 @@ def load_chunks(path: Path) -> list[dict]:
             "section_kind": c.get("section_kind", "body"),
             "search_text": c["embed_text"],        # text with title/section/page prefix
             "suspect": c.get("suspect_reasons", []),
+            **({"image": c["image"]} if c.get("image") else {}),   # figures: the PNG saved by step 02
         })
     if not chunks:
         raise ValueError(f"No chunks in {path}")
@@ -200,7 +237,9 @@ def input_warnings(diagnostics: dict) -> list[str]:
     """Describe parse limitations shared by both text-based methods."""
     warnings = ["PDF page ranges are provenance, not proof that every page was parsed."]
     if diagnostics["block_types"].get("figure"):
-        warnings.append("Parsed methods use figure text only; figure images are not supplied.")
+        warnings.append("Figure images are sent for the results task only; hybrid sends the ones its search picks.")
+    if diagnostics.get("figure_images_missing"):
+        warnings.append("Some figure images are missing or unreadable and can't be sent.")
     if diagnostics["parser_pages_without_text"] or diagnostics["pages_outside_text_ranges"]:
         warnings.append("Some PDF pages have no parsed text; inspect the page-gap diagnostics.")
     if diagnostics["suspect_blocks"]:
@@ -212,14 +251,14 @@ def input_warnings(diagnostics: dict) -> list[str]:
 
 def prepare_document(document: dict) -> dict:
     """Read existing artifacts and reject missing or explicitly partial inputs."""
-    import pymupdf
+    import pypdfium2
 
     for key in ("pdf", "sections", "chunks"):
         if not document.get(key) or not document[key].is_file():
             raise ValueError(f"missing {key}: {document.get(key)} (run steps 02 and 03 first)")
     if document["pdf"].stat().st_size >= 50_000_000:
         raise ValueError("PDF exceeds the API file size limit.")
-    with pymupdf.open(document["pdf"]) as pdf:
+    with pypdfium2.PdfDocument(document["pdf"]) as pdf:
         page_count = len(pdf)
     meta = document["sections"].parent / "meta.json"
     metadata = {}
@@ -240,7 +279,14 @@ def prepare_document(document: dict) -> dict:
     hashes = {k: file_hash(document[k]) for k in ("pdf", "sections", "chunks")}
     if meta.exists():
         hashes["meta"] = file_hash(meta)
+    figures = figure_files(document["sections"].parent, blocks + chunks)
+    if figures:
+        hashes["figures"] = fingerprint({image: saved["hash"] for image, saved in figures.items()})
     diagnostics = input_diagnostics(blocks, metadata, page_count)
+    wanted = {b["image"] for b in blocks + chunks if b.get("image")}
+    diagnostics["figure_images"] = len(figures)
+    diagnostics["figure_image_tokens"] = sum(saved["tokens"] for saved in figures.values())
+    diagnostics["figure_images_missing"] = sorted(wanted - set(figures))
     settings = {"family": document.get("family", "generic"), "focus": document.get("focus", "")}
     return {
         "id": document["id"],
@@ -251,6 +297,7 @@ def prepare_document(document: dict) -> dict:
         "page_count": page_count,
         "blocks": blocks,
         "chunks": chunks,
+        "figures": figures,
         "input_hash": fingerprint({"source_hashes": hashes, **settings}),
         "source_hashes": hashes,
         "diagnostics": diagnostics,

@@ -23,9 +23,9 @@ marked *(Nov 2026)*. The exact prompts are in [tasks.py](tasks.py), the queries 
 
 ## Model and prompts
 
-5. **Pinned model.** `gpt-5.4-mini-2026-03-17` with low reasoning effort, so
-   the alias cannot drift under a run. No seed or temperature is set, so runs
-   are not deterministic.
+5. **Model.** *(Dec 2026)* `gpt-6.1-terra` with medium reasoning effort. Before that:
+   `gpt-5.4-mini-2026-03-17` with low effort (`meetingsample01`), so don't compare that run
+   directly with later ones. No seed or temperature is set, so runs are not deterministic.
 6. **Literal extraction.** The document is data, not instructions. Answers
    use only the supplied evidence, keep the source wording, cite short exact
    quotes with physical PDF pages, keep contradictions, and leave a field
@@ -40,23 +40,26 @@ marked *(Nov 2026)*. The exact prompts are in [tasks.py](tasks.py), the queries 
    framework, activity counts included (their kind goes in `indicator_level`).
    *(Nov 2026)* Context figures and yes/no milestones are kept, labelled
    `value_type = context` / `milestone`, instead of excluded, so the Alliance can decide
-   whether it wants them. Never results: baselines or targets on their own, money,
-   dates, ratings and sample sizes.
+   whether it wants them. Never results: baselines or targets on their own,
+   the project's own money (budgets, spending, cofinancing), dates, ratings and sample sizes.
+   *(Dec 2026)* Economic results such as income or crop value per hectare do count; before,
+   all money was excluded. If a report prints two values for the same indicator (28,144
+   beneficiaries in the text, 2,090 in a table), both are exported and flagged for review.
    Each result also carries its printed value, baseline, target, year,
    location, beneficiary and intervention when the report states them. These
    rules define what gets extracted and should be agreed with the team before
    use beyond the pilot.
 9. **Strict output, explicit failure.** Replies must match the JSON schema. A
    refusal, invalid JSON or cut-off reply fails the job; it never becomes an
-   empty answer. Results get 24,576 output tokens, other tasks 4,096.
+   empty answer. Results get 65,536 output tokens, other tasks 16,384
+   *(raised Dec 2026: reasoning counts toward the limit)*.
 
 ## Evidence preparation
 
 10. **One input reader.** [inputs.py](inputs.py) reads
     `sections.json`, `meta.json` and *(Nov 2026)* step 03's `chunks.jsonl`, keeps typed blocks with their pages, and
     rejects partial parses and unknown block types. Empty tables and figures
-    stay as page markers, not as searchable text. No method sends figure
-    images or runs OCR.
+    stay as page markers, not as searchable text. No method runs OCR.
 11. **Hybrid searches step 03's chunks** *(Nov 2026)*. The pilot split the parsed blocks
     with its own simpler splitter; now there is one chunker for the pipeline. Its chunks
     follow headings, drop the table of contents and running headers, attach footnotes,
@@ -68,16 +71,38 @@ marked *(Nov 2026)*. The exact prompts are in [tasks.py](tasks.py), the queries 
     dimensions, in one `.npz` file per report *(Nov 2026)*, saved after every batch. Each query takes its top 20 from each channel; reciprocal rank
     fusion (constant 60) merges them.
 13. **Fixed evidence budget.** Pack ranked passages, then same-section
-    neighbours, up to 12,000 tokens, in reading order. Never cut a table row,
+    neighbours, up to 12,000 tokens (24,000 for results, *Dec 2026*: 12,000 left out results
+    in a 137-page report), in reading order. For results, the text beside the picked figures
+    goes in first, because it often states the chart's values. Never cut a table row,
     never fall back to the full document.
 14. **Full PDF.** Upload the unchanged file once, reuse its ID, low image
     detail. The API also extracts the PDF's text.
 
+## Figures
+
+*(Dec 2026)* These are lettered so the numbered decisions keep their numbers.
+
+A. **Figure images are sent for the results task only.** Charts hold results, not titles or budgets.
+   `full_parsed` sends every figure; `hybrid` sends up to 15 (`figure_count` in config.json).
+   `full_pdf` already sees its pages, at low detail.
+B. **Figures have their own search.** In the main search a chunk that only says "Figure 7. Evolution
+   of the groundwater level" loses to results tables, so most charts would never be sent. The figure
+   search uses the same embeddings: caption, section and the text just before the figure.
+C. **Printed numbers only.** The model may report a value from a figure only if the number is printed
+   in it as a label or text. It must not estimate from bar heights, positions, axes or gridlines.
+   A guessed number looks as exact as a real one in the results, so we accept missing some values.
+   This is the rule for now. If we ever allow estimates, give them their own `value_type`
+   so they can't be mixed up with stated values.
+D. **Values from figures always need review.** The page check searches the PDF's text, which doesn't
+   contain text inside a picture, and matching digits elsewhere on the page would prove nothing. So
+   these rows are never `verified`, and `figure_image` names the PNG to look at.
+   The rule in C is an instruction to the model; code can't enforce it, which is the other reason for D.
+
 ## Checks and exports
 
 15. **Keep literal and numeric values apart.** `value_stated` keeps the
-    printed text. The numeric column is filled only for a plain number; 45%
-    becomes 45 with unit percentage. Bounds, ranges and approximations keep
+    printed text. The numeric column is filled only for one exact number; 45%
+    becomes 45 with unit percentage, and *(Dec 2026)* 615 households becomes 615. Bounds, ranges and approximations keep
     their text and a blank number. No unit conversion or rounding.
 16. **Match pages by string.** `verified` means the stated value appears on
     the reported PDF page. The reported page is the cited one, or, when the

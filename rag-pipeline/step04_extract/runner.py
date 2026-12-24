@@ -1,5 +1,6 @@
 """Plan, execute and resume the same extraction tasks across three methods."""
 
+import base64
 import json
 import time
 from datetime import datetime, timezone
@@ -9,10 +10,10 @@ import jsonschema
 
 from step04_extract.api import BudgetError, Client
 from step04_extract.files import CONFIG, HERE, file_hash, fingerprint, read_json, tokens, write_json
-from step04_extract.inputs import full_text, prepare_document
+from step04_extract.inputs import figure_images, full_text, prepare_document
 from step04_extract.rules import fact_flags, headline
 from step04_extract.tasks import FIELDS, SYSTEM, VERSION, response_schema, task_text
-from step04_extract.retrieval import retrieve
+from step04_extract.retrieval import packet_budget, retrieve
 
 
 def jobs(documents: list[dict], methods: list[str], groups: list[str], repeats: int) -> list[dict]:
@@ -48,11 +49,11 @@ def prepare(documents: list[dict]) -> tuple[dict, list[str]]:
     return prepared, errors
 
 
-def input_estimate(document: dict, method: str, config: dict) -> int:
+def input_estimate(document: dict, method: str, group: str, config: dict) -> int:
     """Estimate text/image input conservatively; PDF image tokens remain approximate."""
     amount = tokens(full_text(document))
     if method == "hybrid":
-        return min(amount, config["packet_tokens"])
+        return min(amount, packet_budget(group, config))
     return amount + document["page_count"] * 2500 if method == "full_pdf" else amount
 
 
@@ -67,12 +68,15 @@ def estimate(job: dict, document: dict, config: dict) -> dict:
         )
         + 500
     )
-    inputs = input_estimate(document, job["method"], config) + overhead
+    inputs = input_estimate(document, job["method"], job["group"], config) + overhead
+    if job["group"] == "results" and job["method"] != "full_pdf":
+        # Every figure of the report: exact for full_parsed, an upper limit for hybrid.
+        inputs += sum(saved["tokens"] for saved in document.get("figures", {}).values())
     prices = config["prices_per_million"]
     return {
         "input_tokens_estimated": inputs,
         "output_tokens_limit": output,
-        "reserved_usd": (inputs * prices["input"] + output * prices["output"]) / 1_000_000,
+        "reserved_usd": (inputs * max(prices["input"], prices.get("cache_write", 0)) + output * prices["output"]) / 1_000_000,
     }
 
 
@@ -166,6 +170,28 @@ def start_run(
     return run
 
 
+def image_inputs(images: list[dict]) -> list[dict]:
+    """Attach each figure image after a label: the id and page to cite, its section, caption and lead-in."""
+    inputs = []
+    for image in images:
+        data = base64.b64encode(Path(image["file"]).read_bytes()).decode()
+        inputs.append({"type": "input_text", "text": f"FIGURE IMAGE [{image['id']}; PDF page {image['page']}]\n{image['about']}"})
+        inputs.append({"type": "input_image", "image_url": f"data:image/png;base64,{data}", "detail": "high"})
+    return inputs
+
+
+def saved_request(body: dict, images: list[dict]) -> dict:
+    """The request as written to request.json: image bytes replaced by the file and its hash."""
+    files = iter(images)
+    content = []
+    for item in body["input"][0]["content"]:
+        if item["type"] == "input_image":
+            image = next(files)
+            item = {**item, "image_url": f"{image['file']} (sha256 {image['hash']})"}
+        content.append(item)
+    return {**body, "input": [{**body["input"][0], "content": content}]}
+
+
 def request_body(job: dict, document: dict, packet: dict, config: dict, file_id: str = "") -> dict:
     """Vary evidence delivery while keeping task, schema and reasoning settings identical."""
     inputs = (
@@ -173,6 +199,7 @@ def request_body(job: dict, document: dict, packet: dict, config: dict, file_id:
         if job["method"] == "full_pdf"
         else [{"type": "input_text", "text": "DOCUMENT EVIDENCE:\n" + packet["text"]}]
     )
+    inputs += image_inputs(packet.get("images", []))
     inputs.append({"type": "input_text", "text": task_text(job["group"], document)})
     output = (
         config["results_output_tokens"] if job["group"] == "results" else config["output_tokens"]
@@ -236,6 +263,16 @@ def execute_job(
         packet = {"text": full_text(document)}
     else:
         packet = {"text": "", "pdf": document["pdf"], "detail": config["pdf_detail"]}
+    # Charts hold results, not titles or budgets, so only the results task gets figure images:
+    # hybrid the ones its searches picked, full_parsed all of them. full_pdf already sees its pages.
+    if job["group"] == "results" and job["method"] != "full_pdf":
+        selected = set(packet.get("selected", []) + packet.get("figures", []))
+        passages = (
+            [c for c in document["chunks"] if c["id"] in selected]
+            if job["method"] == "hybrid"
+            else document["blocks"]
+        )
+        packet["images"] = figure_images(document, passages)
     write_json(directory / "packet.json", packet)
     reservation = estimate(job, document, config)
     if (
@@ -247,7 +284,7 @@ def execute_job(
         )
     file_id = client.upload(Path(document["pdf"])) if job["method"] == "full_pdf" else ""
     body = request_body(job, document, packet, config, file_id)
-    write_json(directory / "request.json", body)
+    write_json(directory / "request.json", saved_request(body, packet.get("images", [])))
     started = time.monotonic()
     raw = client.request("responses", reservation["reserved_usd"], job["id"], json=body)
     write_json(directory / "response.json", raw)

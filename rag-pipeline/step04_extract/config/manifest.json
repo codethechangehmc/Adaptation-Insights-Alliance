@@ -1,7 +1,17 @@
 {
   "documents": [
-    {"id": "P001", "paper": "P001_doc3", "family": "wb_icr", "focus": ""},
-    {"id": "P006", "paper": "P006_doc1", "family": "agency_evaluation", "focus": ""},
-    {"id": "P010", "paper": "P010_doc3", "family": "wb_icr", "focus": ""}
+    {"id": "AF_Morocco_Final", "paper": "af_062MMAAR_Final_evaluation_2015", "family": "agency_evaluation", "focus": ""},
+    {"id": "AF_Morocco_MidTerm", "paper": "af_062MMAAR_Mid-term_evaluation_2015", "family": "agency_evaluation", "focus": ""},
+    {"id": "AF_Lesotho", "paper": "af_AF00000125_Completion_report_2025", "family": "generic", "focus": ""},
+    {"id": "AfDB_Djibouti", "paper": "afdb_PCR_Djibouti", "family": "generic", "focus": ""},
+    {"id": "AfDB_Eritrea", "paper": "afdb_PCR_Eritrea", "family": "generic", "focus": ""},
+    {"id": "AfDB_Gambia", "paper": "afdb_PCR_Gambia", "family": "generic", "focus": ""},
+    {"id": "GCF_Namibia", "paper": "gcf_FP023_Final_evaluation", "family": "agency_evaluation", "focus": ""},
+    {"id": "GEF_Ethiopia", "paper": "gef_10174_Mid-Term_Review", "family": "generic", "focus": ""},
+    {"id": "GEF_Comoros", "paper": "gef_5694_Terminal_Evaluation", "family": "generic", "focus": ""},
+    {"id": "GEF_Zambia", "paper": "gef_9213_Terminal_Evaluation_1", "family": "generic", "focus": ""},
+    {"id": "WB_Kenya", "paper": "worldbank_KE-Kenya_Climate_Smart_Agriculture_Project_--_P154784_Implementation_Completion_and_Results_Report_2024", "family": "wb_icr", "focus": ""},
+    {"id": "WB_Malawi", "paper": "worldbank_P154803_33311228_ICR_2021", "family": "wb_icr", "focus": ""},
+    {"id": "WB_Rwanda", "paper": "worldbank_P172153_34356933_ICR_2024", "family": "wb_icr", "focus": ""}
   ]
 }

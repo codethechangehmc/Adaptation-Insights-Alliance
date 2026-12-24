@@ -107,6 +107,43 @@ def embeddings(texts: list[str], client: object, path: Path, config: dict) -> np
     return matrix / norms
 
 
+# Figures get their own search. In the main one a chunk that only says "Figure 7. Evolution of the
+# groundwater level" loses to results tables, so its chart would almost never be sent.
+FIGURE_QUERY = (
+    "figure chart graph evolution trend of indicator: reference baseline value, "
+    "mid-term value, current value, target value, percent, change"
+)
+
+
+def find_figures(chunks: list[dict], vectors: np.ndarray, query_vector: np.ndarray, config: dict) -> list[str]:
+    """The figure chunks that look most like charts of results: BM25 + embeddings, merged with RRF."""
+    places = [i for i, c in enumerate(chunks) if c["type"] == "figure" and c.get("image")]
+    if not places:
+        return []
+    fused = Counter()
+    by_words = ranking(bm25([chunks[i]["search_text"] for i in places], FIGURE_QUERY), True)
+    for order in (by_words, ranking(vectors[places] @ query_vector)):
+        for rank, index in enumerate(order, 1):
+            fused[places[index]] += 1 / (config["rrf_constant"] + rank)
+    best = sorted(fused, key=lambda i: (-fused[i], i))
+    return [chunks[i]["id"] for i in best[: config["figure_count"]]]
+
+
+def beside_figures(chunks: list[dict], figures: list[str]) -> list[int]:
+    """Chunks up to two places from a picked figure, in the same section: the text that explains it.
+
+    That text often states the chart's values ("currently records a value of 64.5%"), but in short
+    sentences that the main search ranks too low to fit.
+    """
+    places = {c["id"]: i for i, c in enumerate(chunks)}
+    return list(dict.fromkeys(
+        j
+        for figure in figures
+        for j in range(places[figure] - 2, places[figure] + 3)
+        if 0 <= j < len(chunks) and chunks[j]["section_id"] == chunks[places[figure]]["section_id"]
+    ))
+
+
 def retrieve(document: dict, group: str, client: object, cache: Path, config: dict) -> dict:
     """Search within one document and retain both retrieval channels for evaluation."""
     chunks = document["chunks"]
@@ -114,8 +151,9 @@ def retrieve(document: dict, group: str, client: object, cache: Path, config: di
     queries = [
         q + (" " + document["focus"] if document.get("focus") else "") for q in QUERIES[group]
     ]
-    matrix = embeddings(texts + queries, client, cache / "embeddings" / f"{document['id']}.npz", config)
-    vectors, query_vectors = matrix[: len(texts)], matrix[len(texts) :]
+    extra = [FIGURE_QUERY] if group == "results" else []
+    matrix = embeddings(texts + queries + extra, client, cache / "embeddings" / f"{document['id']}.npz", config)
+    vectors, query_vectors = matrix[: len(texts)], matrix[len(texts) : len(texts) + len(queries)]
     fused = Counter()
     channel_scores = {"bm25": Counter(), "embedding": Counter()}
     query_runs = []
@@ -139,9 +177,12 @@ def retrieve(document: dict, group: str, client: object, cache: Path, config: di
                 fused[index] += score
                 channel_scores[channel][index] += score
     order = sorted(fused, key=lambda i: (-fused[i], i))
-    packed = pack(chunks, order, config["packet_tokens"])
+    figures = find_figures(chunks, vectors, matrix[-1], config) if extra else []
+    first = beside_figures(chunks, figures)
+    packed = pack(chunks, first + [i for i in order if i not in first], packet_budget(group, config))
     return {
         **packed,
+        "figures": figures,
         "queries": query_runs,
         "rankings": {
             "hybrid": [chunks[i]["id"] for i in order],
@@ -152,6 +193,11 @@ def retrieve(document: dict, group: str, client: object, cache: Path, config: di
         },
         "scores": {chunks[i]["id"]: fused[i] for i in order},
     }
+
+
+def packet_budget(group: str, config: dict) -> int:
+    """How many tokens of chunks one task gets. Results are spread over a whole report, so they get more."""
+    return config["results_packet_tokens" if group == "results" else "packet_tokens"]
 
 
 def pack(chunks: list[dict], order: list[int], budget: int) -> dict:
