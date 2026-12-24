@@ -296,6 +296,20 @@ H <- data.frame(
   stringsAsFactors = FALSE)
 add("how measured", H, widths = c(30, 100, 20))
 
+## sheet: runs  (what each paid run cost)
+# catalogues/run_costs.csv is the log of paid runs, one row per run, added to
+# after every run (17 Nov 2026). Token counts come from the API's own usage
+# record when the run wrote one (token_usage_*.csv); otherwise they are
+# estimated from the characters sent and received, and the row says so.
+# Each row also carries the time: when the run started and ended, the minutes
+# per step and the minutes per document (asked for on 17 Nov 2026).
+runs <- rd(file.path(REPO, "catalogues", "run_costs.csv"))
+if (!is.null(runs) && nrow(runs)) {
+  add("runs", runs, widths = ifelse(names(runs) %in% c("notes", "basis"), 70, ifelse(names(runs) == "run", 28, 16)))
+  mc <- which(names(runs) %in% c("cost_usd", "cost_usd_list_price"))
+  if (length(mc)) addStyle(wb, "runs", money, rows = 2:(nrow(runs) + 1), cols = mc, gridExpand = TRUE)
+}
+
 f <- file.path(RESULTS_DIR, "extraction_costs.xlsx")
 writable <- function(p) {
   if (!file.exists(p)) return(TRUE)

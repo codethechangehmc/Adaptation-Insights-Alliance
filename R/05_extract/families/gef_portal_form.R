@@ -9,7 +9,10 @@ MODULE <- list(
   long_doc_pages = 100, keep_pages = NULL,          # always short: whole document
 
   rf = list(
-    patterns = "core indicators|extracted indicators|delivery of outputs|results achieved",
+    # 17 Nov 2026: newer forms list one small table per output ("OUTPUT : 3.3.2
+    # ... Total no. of people ... Male Female") over several pages
+    patterns = paste0("core indicators|extracted indicators|delivery of outputs|results achieved|",
+                      "output ?: ?[0-9]|total no\\.? of|no\\.? of (people|institutions|policies|irrigation)|number of people"),
     prefer = "first",
     annex_start = NULL, extra_pages = NULL,
     # GEF-7 forms: Target at PIF / At CEO Endorsement / Achieved at MTR / Achieved at TE
@@ -59,15 +62,32 @@ MODULE <- list(
       "states output-level achievements against targets ('exceeded four of the",
       "seven output level targets'): use it for an outcome-level result when",
       "the indicator set only gives reach. UNEP form: 'Delivery of outputs' and",
-      "'Project outcome' are short statements, no targets."),
+      "'Project outcome' are short statements, no targets.",
+      "BEYOND THE INDICATOR TABLES (17 Nov 2026): II.A 'Main findings' and the",
+      "progress narrative by outcome state results in sentences (people",
+      "trained, plans adopted, hectares managed, a headline number of direct",
+      "beneficiaries): report each, with qualitative 'yes' when no figure is",
+      "given. In the tables, the Male and Female columns are parts of the",
+      "total of their row; a breakdown by type of land or of trainee is parts",
+      "of the core indicator total. An EMPTY cell is not a zero."),
     finance = paste(
       "I.A or I.C 'Disbursements' gives the GEF grant amount and the cumulative",
       "disbursement; section IV 'Co-financing' lists Sources of Co-financing /",
       "Name of Co-financier / Type / Investment Mobilized / Anticipated at",
       "CEO($) / Materialized at MTR($) / Materialized at TE($). budget_total is",
-      "the GEF grant plus the materialised co-financing at TE (anticipated at",
-      "CEO when the TE column is empty); budget_lead_share is the GEF grant;",
-      "disbursed is the cumulative disbursement. Currency USD. Instrument:",
+      "the GEF grant plus the total co-financing ANTICIPATED AT CEO endorsement",
+      "(the approved plan); budget_lead_share is the GEF grant; disbursed is",
+      "the cumulative disbursement of the grant plus the co-financing",
+      "MATERIALIZED (at MTR or at TE). Planned and materialised amounts are",
+      "never added together. A mid-term form often prints NO GEF grant amount:",
+      "then budget_total is the total co-financing anticipated at CEO, disbursed",
+      "is the total materialised, budget_lead_share stays empty, and",
+      "finance_notes must begin with 'PARTIAL FIGURES: co-financing only, the",
+      "GEF grant is not printed in this form'. Never leave the financing empty",
+      "when section IV has figures. budget_year is the year of CEO",
+      "Endorsement/Approval. Each co-financier is a funder; type 'Grant' is a",
+      "grant, 'In-kind' is other (in-kind contribution), 'Loan' is a loan, and",
+      "funding_mechanism_portion is computed from the table. Currency USD. Instrument:",
       "grant. Funder: the Global Environment Facility through the named trust",
       "fund (GEF Trust Fund, LDCF, SCCF) plus each named co-financier. Lead:",
       "the Implementing Agency. Implementer: the Executing Entity.")),
@@ -75,5 +95,13 @@ MODULE <- list(
   traps = paste(
     "This form is a summary: expect no components, no sites and no methods.",
     "'Expected MTR' and 'Expected Completion' are plans; only 'Actual' rows are",
-    "events. The 'Annex' section holds a link to the full report, nothing more.")
+    "events. The 'Annex' section holds a link to the full report, nothing more.",
+    "A MID-TERM REVIEW form describes a project still running: status_stated is",
+    "the mid-term wording, closure_year stays empty (Expected Completion is a",
+    "plan), and every result is a mid-term value. The date in the page footer",
+    "('7/9/2026 Page 3 of 17') is the print date, not the publication date: use",
+    "the 'MTR Submission' or 'TE Submission' row. An empty cell in an indicator",
+    "table is not a zero. Places are usually given as counts without names",
+    "('41 kebeles across 22 woredas'): give the count of the finest level in",
+    "location_count and say in location_notes that they are not named.")
 )

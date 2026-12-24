@@ -1,63 +1,100 @@
 ##############################################################################
 # vocab_lists.R — the template's controlled vocabularies, in one place.
 #
-# Transcribed from the 27 Aug 2026 template readme (regenerate on template
-# release). Lifted out of harmonize.R on 30 Sep 2026 so the QC workbook
-# builder can offer consultants exactly the lists harmonisation chose from;
-# two copies would drift and a dropdown would start disagreeing with the data.
+# Until November 2026 this file held the lists as typed strings, transcribed
+# from the template readme. A transcription drifts: the 11 November template
+# changed seven of the lists and this file would have gone on offering the old
+# ones. So the lists are now READ from the workbook paths.R points at, from
+# its `lists` sheet (one column per list, the header is the list's name).
+# Changing the template changes the pipeline; nothing is retyped.
 #
-# DO NOT EDIT A STRING WITHOUT MEANING TO. vocab_cache.R fingerprints every
-# recorded decision from the option list itself (sorted, lowercased, hashed
-# with a length prefix), so changing one character or adding one entry
-# invalidates every cached vocabulary decision in catalogues/vocab_decisions.csv.
-# That costs a corpus of model calls and breaks the byte-identical reruns won
-# in September. Changing a list is a deliberate act: it retires the decisions
-# taken under the old one.
+#   OPT   every list, under the workbook's own name: OPT$project_scale,
+#         OPT$result_metric, OPT$GESI_groups, ...
+#   DEFS  for each list, the definitions as one text for the coding prompt,
+#         built from 01_Protocol/grey_lit_control_vocab.xlsx
+#   VOCAB that table itself: list, option, definition, source, note
+#
+# The short names the pipeline used before (scale, beneficiary, doc_type,
+# metric, subsector) are kept as aliases of the same vectors, so there is
+# still one list behind each name.
+#
+# A CHANGED LIST RETIRES ITS DECISIONS. vocab_cache.R fingerprints every
+# recorded decision from the option list itself, so when the workbook changes
+# a spelling or adds an option, the decisions in catalogues/vocab_decisions.csv
+# taken under the old list stop matching and those extracts go back to the
+# model. That is the intended behaviour, and it now happens without anyone
+# editing this file.
+#
+# Needs REPO, and openxlsx attached by the caller.
 ##############################################################################
 
-# From the 27 Aug 2026 template readme (regenerate on template release).
-OPT <- list(
-  scale = c("individual/ household", "community", "sub-national", "national",
-            "multinational", "unclear/ unspecified"),
-  beneficiary = c("agribusiness", "artisanal fisher", "children", "community",
-    "cooperative", "elderly", "farm laborer", "farmer association",
-    "farmer group", "household", "indigenous peoples", "low-income households",
-    "marginalized group", "migrant", "pastoralist/herder",
-    "people with disabilities/ disability", "producer", "producer organization",
-    "smallholder farmer", "subsistence farmer", "vulnerable population",
-    "women (female-headed households)", "women's group/organization", "youth"),
-  doc_type = c("implementation status report", "implementation completion report",
-    "impact evaluation report", "case study", "policy brief", "technical note",
-    "monitoring & evaluation report", "terminal evaluation", "mid-term evaluation",
-    "conference proceeding", "donor report", "resilience assessment",
-    "learning brief", "practice note", "multi-country synthesis",
-    "regional policy brief", "results framework", "portfolio performance review",
-    "thematic adaptation evaluation"),
-  metric = c("association members", "biodiversity landscapes conserved",
-    "cooperatives reached", "crop producers", "crop yield increase",
-    "direct beneficiaries", "extension agents trained", "farmer groups",
-    "fishers", "harvest loss reduced", "income increase", "irrigated land",
-    "jobs created", "land restored", "land under climate-smart practices",
-    "livestock producers", "pest/disease reduction", "processors",
-    "producer organizations", "smallholder farmers reached",
-    "soil organic matter improved", "terrestrial protected areas",
-    "total beneficiaries", "vulnerable households", "wholesalers",
-    "women beneficiaries", "youth beneficiaries"),
-  unit = c("groups", "hectares", "households", "individuals", "kg",
-    "kg/hectare", "liters", "organizations", "percentage", "quantity",
-    "tCO2e", "tons"))
+if (!exists("TEMPLATE_XLSX")) source(file.path(REPO, "R", "00_shared", "paths.R"))
 
-DEFS <- list(
-  scale = "individual/household: persons or families receiving direct or indirect benefits; community: local residents benefitting collectively; sub-national: interventions benefit regional populations (a landscape, district, or agricultural production zone); national: an entire country's citizens benefit broadly; multinational: involves and benefits multiple nations; unclear/ unspecified: affected beneficiaries remain unidentified.",
-  beneficiary = "agribusiness: commercial enterprises in production/processing/distribution of agricultural products; artisanal fisher: small-scale traditional fishers; children: under eighteen; community: a social group sharing space/culture/interests; cooperative: member-owned enterprise; elderly: sixty-five and above; farm laborer: wage farm workers without land; farmer association: organized farmer group for advocacy/markets; farmer group: small collective of farmers collaborating; household: residential unit sharing income and consumption; indigenous peoples: distinct ethnic groups with historical territorial ties; low-income households: earnings below basic-needs threshold; marginalized group: systematically excluded populations; migrant: person moving for opportunity or safety; pastoralist/herder: livelihood from moving livestock; people with disabilities: long-term impairments; producer: cultivates crops or rears animals; producer organization: formal entity representing producers; smallholder farmer: cultivates a small plot with family labor; subsistence farmer: produces mainly to feed own family; vulnerable population: higher risk of poverty/exclusion/harm; women (female-headed households): woman is primary decision-maker/provider; women's group/organization: women's collectives; youth: fifteen to twenty-four.",
-  doc_type = "Note: an independent ex-post evaluation that reviews/re-rates a completion report (AfDB PPER, IEG review) = terminal evaluation; an independent evaluation office's multi-program evaluation = portfolio performance review; a completion report written by the financier at project close = implementation completion report.")
+template_lists <- function(xlsx = TEMPLATE_XLSX) {
+  if (!file.exists(xlsx)) stop("template workbook not reachable: ", xlsx)
+  raw <- tryCatch(
+    openxlsx::read.xlsx(xlsx, sheet = SHEET_LISTS, skipEmptyRows = FALSE),
+    error = function(e) stop("cannot read the lists sheet of ", basename(xlsx),
+                             " (is it open in Excel, or not yet downloaded from ",
+                             "OneDrive?): ", conditionMessage(e)))
+  out <- lapply(raw, function(v) {
+    v <- trimws(gsub("[\r\n]+", " ", as.character(v)))
+    v[!is.na(v) & nzchar(v)]
+  })
+  out[lengths(out) > 0]
+}
 
-# ---- the location sheet's own controlled values ----------------------------
-# Moved here 30 Sep 2026 from harmonize_locations.R, which held a second copy.
-# TARGETS there was character-for-character OPT$beneficiary, which is exactly
-# the duplication this file exists to end: two lists that agree today and
-# quietly stop agreeing the first time somebody edits one of them.
-OPT$subsector <- c("agri-food", "farming system-crop", "farming system-livestock",
-                   "farming system-mixed", "farming system-fish", "land use",
-                   "cross cutting")
-OPT$result_level <- c("input", "process", "output", "outcome", "impact")
+OPT <- template_lists()
+
+# the names the pipeline used before the lists came from the workbook
+OPT$scale       <- OPT$project_scale
+OPT$beneficiary <- OPT$target_beneficiary
+OPT$doc_type    <- OPT$document_type
+OPT$metric      <- OPT$result_metric
+OPT$subsector   <- OPT$subsector_type
+# result_unit is no longer a closed list: the readme says "record the unit as
+# stated; units cannot be predetermined". There is deliberately no OPT$unit.
+
+if (!exists("read_control_vocab"))
+  source(file.path(REPO, "R", "00_shared", "control_vocab.R"))
+VOCAB <- read_control_vocab(VOCAB_XLSX)
+
+# Decision of 17 Nov 2026 (Lolita, pilot v2): the result metrics the vocabulary
+# review proposes are ADOPTED before they reach the template, because without
+# them more than half of the results were coded 'other' (people trained,
+# policies adopted, sub-projects supported ...). They are offered to the coding
+# model after the template's own options and before 'other', and
+# OPT_PROPOSED keeps the list so an export can mark them. Other lists still
+# offer the template's options only. Set VOCAB_ADOPT_PROPOSED=off to go back.
+OPT_PROPOSED <- list()
+if (!identical(tolower(Sys.getenv("VOCAB_ADOPT_PROPOSED")), "off")) {
+  for (.ln in c("result_metric")) {
+    .pv <- setdiff(VOCAB$option[VOCAB$list == .ln & VOCAB$source == "vocab review"], OPT[[.ln]])
+    if (!length(.pv)) next
+    .o <- OPT[[.ln]]; .k <- which(tolower(.o) == "other")
+    OPT[[.ln]] <- if (length(.k)) append(.o, .pv, after = .k[1] - 1) else c(.o, .pv)
+    OPT_PROPOSED[[.ln]] <- .pv
+  }
+  OPT$metric <- OPT$result_metric
+}
+
+# "option: definition; option: definition" for one list, in list order. An
+# option with no definition is given by name alone; nothing is made up here.
+# The template's own options are given, plus the proposed options of the lists
+# adopted above (result_metric since 17 Nov 2026). Other wordings
+# of an option met in the documents follow it as "(also written: ...)".
+vocab_defs <- function(list_name) {
+  v <- VOCAB[VOCAB$list == list_name, , drop = FALSE]
+  v <- v[match(OPT[[list_name]], v$option), , drop = FALSE]
+  v <- v[!is.na(v$option), , drop = FALSE]
+  syn <- if ("synonyms" %in% names(v)) gsub("[[:space:]]*[;|][[:space:]]*", ", ", v$synonyms) else rep("", nrow(v))
+  paste0(ifelse(nzchar(v$definition), paste0(v$option, ": ", v$definition), v$option),
+         ifelse(nzchar(syn), paste0(" (also written: ", syn, ")"), ""), collapse = "; ")
+}
+
+DEFS <- setNames(lapply(names(OPT), function(n) {
+  canon <- c(scale = "project_scale", beneficiary = "target_beneficiary",
+             doc_type = "document_type", metric = "result_metric",
+             subsector = "subsector_type")
+  vocab_defs(if (n %in% names(canon)) canon[[n]] else n)
+}), names(OPT))

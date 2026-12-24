@@ -75,6 +75,19 @@ vocab_cache_load <- function(repo, field, options) {
   if (nrow(d) && length(VOCAB_BREAKING_RULES))
     d <- d[!d$rules_version %in% VOCAB_BREAKING_RULES, ]
   if (!nrow(d)) return(empty)
+  # A legacy row is matched on option COUNT, so a list that changes a spelling
+  # and keeps its length (subsector: "cross cutting" became "cross-cutting" in
+  # November 2026) would hand back a choice that is no longer on the list.
+  # Whatever the row's age, a recorded choice is reused only while it is still
+  # an option, or one of the three answers that are not options at all.
+  # Registry lookups (actor_match) pass one placeholder option and validate
+  # the code against the registry themselves, so they are left alone here.
+  if (length(options) > 1) {
+    special <- toupper(trimws(d$choice)) %in% c("NOT STATED", "") |
+               grepl("^(CANDIDATE|NEW):", d$choice)
+    d <- d[special | tolower(trimws(d$choice)) %in% tolower(trimws(options)), ]
+  }
+  if (!nrow(d)) return(empty)
   # Two answers for one extract can only come from a past re-decision. Prefer
   # the one that says something: a NOT STATED empties the cell, so it must
   # never quietly win over a real choice recorded for the same text.

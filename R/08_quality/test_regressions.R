@@ -62,19 +62,19 @@ cat("ministries and the document's country (match_actor_country)\n")
 cp04 <- ctx("ETHIOPIA-DROUGHT RESILIENCE & SUSTAINABLE LIVELIHOOD PROGRAM IN THE HORN OF AFRICA (PHASE I)",
             "Country Multi-Countries", "Afar and Somali regions", "Somalia Regional State")
 cd <- match_actor_country("Ministry of Agriculture", cp04, CIDX)
-check("Ethiopian Ministry of Agriculture is not coded to Mali (MALI24)", is.na(cd) || cd != "MALI24")
+check("Ethiopian Ministry of Agriculture is not coded to Mali (MLI24)", is.na(cd) || cd != "MLI24")
 check("a body written with its country matches that country's row (Ministry of Agriculture, Mali)",
-      identical(match_actor_country("Ministry of Agriculture, Mali", "", CIDX), "MALI24"))
+      identical(match_actor_country("Ministry of Agriculture, Mali", "", CIDX), "MLI24"))
 check("the same body in another country is not Mali (Ministry of Agriculture, Kenya)",
-      !identical(match_actor_country("Ministry of Agriculture, Kenya", "", CIDX), "MALI24"))
+      !identical(match_actor_country("Ministry of Agriculture, Kenya", "", CIDX), "MLI24"))
 check("Mauritanian MEDD is not the Burkina Faso ministry BF91 (CP01)",
       !identical(match_actor_country("Ministry of Environment and Sustainable Development", ctx("Mauritania", "Brakna, Assaba"), CIDX), "BF91"))
 check("Mozambican Ministry of Agriculture and Food Security is not Lesotho LSO2 (CP05)",
       !identical(match_actor_country("Ministry of Agriculture and Food Security", ctx("Republic of Mozambique"), CIDX), "LSO2"))
 check("a body named without a country in a document naming two of its countries (Mali, Zambia) is left undecided",
       is.na(match_actor_country("Ministry of Agriculture", ctx("Mali", "Zambia"), CIDX)))
-check("the same body in a document naming one of its countries is decided (Zambia -> ZAM20)",
-      identical(match_actor_country("Ministry of Agriculture", ctx("Republic of Zambia", "Lusaka"), CIDX), "ZAM20"))
+check("the same body in a document naming one of its countries is decided (Zambia -> ZMB20)",
+      identical(match_actor_country("Ministry of Agriculture", ctx("Republic of Zambia", "Lusaka"), CIDX), "ZMB20"))
 
 cat("substring matches (match_actor_det)\n")
 r <- match_actor_det("Enhancing Resilience of Communities to the Adverse Effects of Climate Change", IDX)
@@ -202,7 +202,7 @@ check("'representing 44,392 beneficiaries (Direct beneficiaries)' -> direct bene
 check("'beneficiaries reached by RFS' -> total beneficiaries", map_people_metric_det("beneficiaries reached by RFS people") == "total beneficiaries")
 check("'Number of males and females benefiting from the adoption' -> total beneficiaries", map_people_metric_det("Number of males and females benefiting from the adoption of practices males and females") == "total beneficiaries")
 check("'people with access to water' -> direct beneficiaries", map_people_metric_det("409,089 people & 1,352,522 livestock with access to water people") == "direct beneficiaries")
-check("'direct beneficiary households' -> vulnerable households", map_people_metric_det("Household considered with diversification into alternative sources households") == "vulnerable households")
+check("'direct beneficiary households' -> vulnerable households", map_people_metric_det("Household considered with diversification into alternative sources households") == "vulnerable households reached")
 check("'female beneficiaries' -> women beneficiaries", map_people_metric_det("female beneficiaries number") == "women beneficiaries")
 check("'of which lead farmers' is left to the model", map_people_metric_det("direct programme beneficiaries of which lead farmers") == "")
 check("'farmers who benefited from the project' -> smallholder farmers reached", map_people_metric_det("nearly ten thousand farm managers who benefited farm managers") == "smallholder farmers reached")
@@ -225,7 +225,7 @@ ch <- choose_headline(list(R("100", "Percentage of KAPAP sub-projects screened f
 check("a screening percentage is a process figure, not a result", !"100" %in% vals(ch))
 
 check("a people metric with a land unit becomes a candidate from the stated wording",
-      startsWith(metric_unit_consistent("vulnerable households", "hectares", "A7.1 Use by vulnerable households of Fund-supported tools"), "CANDIDATE:"))
+      startsWith(metric_unit_consistent("vulnerable households reached", "hectares", "A7.1 Use by vulnerable households of Fund-supported tools"), "CANDIDATE:"))
 check("direct beneficiaries with a percentage unit becomes a candidate", startsWith(metric_unit_consistent("direct beneficiaries", "percentage", "Number of people and livestock accessing water (%)"), "CANDIDATE:"))
 check("women beneficiaries as a share keeps percentage", metric_unit_consistent("women beneficiaries", "percentage", "female beneficiaries") == "women beneficiaries")
 check("a consistent pair is untouched", metric_unit_consistent("direct beneficiaries", "individuals", "direct beneficiaries") == "direct beneficiaries")
@@ -233,7 +233,7 @@ check("the beneficiary rule is silent for a hectare row", stated_is_measure("ha"
 
 check("an empty unit with a count-noun stated unit becomes quantity", unit_count_fallback("titles", "") == "quantity")
 check("an empty unit with no stated unit stays empty", unit_count_fallback("", "") == "")
-check("a clashing people metric becomes a candidate with the exact wording", metric_unit_consistent("vulnerable households", "hectares", "A7.1 Use by vulnerable households, communities, business and public-sector services") == "CANDIDATE: A7.1 Use by vulnerable households, communities, business and public-sector services")
+check("a clashing people metric becomes a candidate with the exact wording", metric_unit_consistent("vulnerable households reached", "hectares", "A7.1 Use by vulnerable households, communities, business and public-sector services") == "CANDIDATE: A7.1 Use by vulnerable households, communities, business and public-sector services")
 
 cat("result metrics by rule (map_metric_det), conflicts, verbatim candidates (29 Sep 2026)\n")
 check("landscapes under improved practices (GEF CI4) -> biodiversity landscapes conserved", map_metric_det("Area of landscapes under improved practices (hectares; excluding protected areas)", "Hectares") == "biodiversity landscapes conserved")
@@ -245,17 +245,17 @@ check("additional irrigated area -> irrigated land", map_metric_det("Additional 
 check("terrestrial protected areas created -> terrestrial protected areas", map_metric_det("Terrestrial protected areas created or under improved management", "Ha") == "terrestrial protected areas")
 check("marine and coastal areas under conservation -> biodiversity landscapes conserved", map_metric_det("marine and coastal areas under conservation", "ha") == "biodiversity landscapes conserved")
 check("a land indicator with no land words stays open (marine surface under spatial planning)", map_metric_det("marine surface under spatial planning", "ha") == "")
-check("yield in mho -> crop yield increase", map_metric_det("Increased yield in cereal production (mho)", "mho") == "crop yield increase")
-check("average yield per hectare in kg -> crop yield increase", map_metric_det("with an average yield per hectare of around 2,713 Kg", "Kg") == "crop yield increase")
-check("increase in agricultural income -> income increase", map_metric_det("Increase in agricultural income of participating households", "%") == "income increase")
+check("yield in mho -> crop yield", map_metric_det("Increased yield in cereal production (mho)", "mho") == "crop yield")
+check("average yield per hectare in kg -> crop yield", map_metric_det("with an average yield per hectare of around 2,713 Kg", "Kg") == "crop yield")
+check("increase in agricultural income -> household income", map_metric_det("Increase in agricultural income of participating households", "%") == "household income")
 check("share of income spent on risk is not income increase", map_metric_det("farmers spend an estimated 11-20% of their income on managing risk", "%") == "")
-check("post-harvest losses reduced -> harvest loss reduced", map_metric_det("post-harvest losses reduced", "%") == "harvest loss reduced")
+check("post-harvest losses reduced -> harvest/post-harvest losses", map_metric_det("post-harvest losses reduced", "%") == "harvest/post-harvest losses")
 check("extension workers trained -> extension agents trained", map_metric_det("Public and private advisory agents trained in community climate risk management", "number") == "extension agents trained")
 check("green jobs created -> jobs created", map_metric_det("green jobs created", "jobs") == "jobs created")
-check("water user associations -> farmer groups", map_metric_det("Water user associations established and functioning", "Number") == "farmer groups")
+check("water user associations -> farmer groups reached", map_metric_det("Water user associations established and functioning", "Number") == "farmer groups reached")
 check("cooperatives graded A and B -> cooperatives reached", map_metric_det("cooperatives graded A and B", "%") == "cooperatives reached")
 check("land titles issued to associations: no rule fires", map_metric_det("Cumulative number of land user rights titles issued to associations", "titles") == "")
-check("land titles are not producer organizations (conflict guard)", metric_option_conflict("producer organizations", "Cumulative number of land user rights titles issued to associations"))
+check("land titles are not producer organizations (conflict guard)", metric_option_conflict("producer organizations reached", "Cumulative number of land user rights titles issued to associations"))
 check("animals are not direct beneficiaries (conflict guard)", metric_option_conflict("direct beneficiaries", "Number of animals with access to the Ruqa water pan"))
 check("direct project beneficiaries pass the conflict guard", !metric_option_conflict("direct beneficiaries", "Number of direct project beneficiaries"))
 check("a candidate carries the document's exact wording", candidate_verbatim("CANDIDATE: animals with water", "Number of animals with access to the Ruqa water pan (increased to)") == "CANDIDATE: Number of animals with access to the Ruqa water pan (increased to)")
@@ -267,7 +267,7 @@ check("women as a unit -> individuals", map_unit_det("women") == "individuals")
 check("P006: farm managers with a yield mention stay a farmers count", map_metric_det("nearly ten thousand (10 000) farm managers (compared to one hundred) applying IPM with higher yields", "farm managers") == "smallholder farmers reached")
 check("P003: a female share of beneficiaries is women beneficiaries, not yield", map_people_metric_det("share of GGP Production beneficiaries who are female %") == "women beneficiaries" && !stated_is_measure("%"))
 check("P003: 'GGP Production' with a percent unit is not a yield", map_metric_det("share of GGP Production beneficiaries who are female", "%") == "")
-check("a yield head with a percent unit is a yield", map_metric_det("Increase in average agricultural yields of participating households", "%") == "crop yield increase")
+check("a yield head with a percent unit is a yield", map_metric_det("Increase in average agricultural yields of participating households", "%") == "crop yield")
 
 check("CP03: a row whose scope says male is a sub-group even if the indicator names both sexes",
       rr_reach_tier(R("214763", "A1.2 Number of male and females benefitting from the adoption", "people", scope = "direct beneficiaries - male")) == 4L)
@@ -318,7 +318,7 @@ check("'4 market gardening cooperatives' counts cooperatives", det_target("marke
 check("'66 households engaged in fish farming' counts households", det_target("households engaged in fish farming") == "household")
 check("a group of 200 farmers comprising 100 women and 50 youths is a farmer group", det_target("a group of 200 farmers comprising 100 women and 50 youths") == "farmer group")
 check("202,658 farmers of which 113,660 female are farmers", det_target("Farmers 202,658 of which 113,660 female farmers") == "smallholder farmer")
-check("'200 women trained in fish processing' stays women", det_target("200 women were trained in fish processing") == "women (female-headed households)")
+check("'200 women trained in fish processing' stays women", det_target("200 women were trained in fish processing") == "women")
 check("'the wider population' is the community (superseded the 29 Sep empty answer)", det_target("the wider population") == "community")
 check("'nbr' becomes the counted noun", loc_unit_fix("nbr", "Pastoralists and Agro-pastoralists trained (nbr) 7,520.000") == "pastoralists and agro-pastoralists trained")
 check("'Number of Federal, Regional and Woreda Staff trained' gives the staff", loc_unit_fix("nbr", "Number of Federal, Regional and Woreda Staff trained") == "federal regional and woreda staff trained")
@@ -359,8 +359,8 @@ local({
 })
 
 cat("location site rules, third pass (29 Sep 2026)\n")
-check("a water pan is cross cutting, not a farming system", det_subsector("Water harvesting technologies for crop and livestock production | water pan constructed") == "cross cutting")
-check("a borehole is cross cutting", det_subsector("borehole developed for the village") == "cross cutting")
+check("a water pan is cross cutting, not a farming system", det_subsector("Water harvesting technologies for crop and livestock production | water pan constructed") == "cross-cutting")
+check("a borehole is cross cutting", det_subsector("borehole developed for the village") == "cross-cutting")
 check("an irrigation scheme stays with crops", det_subsector("irrigation scheme rehabilitated for rice production") == "farming system-crop")
 check("dune fixing is land use", det_subsector("Dune fixing to protect the village") == "land use")
 check("rangeland rehabilitation is land use", det_subsector("rangeland area rehabilitated and improved") == "land use")
@@ -431,26 +431,204 @@ check("no character Windows forbids survives",
       !grepl("[:*?<>|]", safe_name("cif:a*b?c<d>e|f.pdf")) &&
       !grepl("/", safe_name("cif:a/b/c.pdf"), fixed = TRUE))
 
-cat("one source of truth for the controlled vocabularies (30 Sep 2026)\n")
-check("the five general lists are there",
-      all(c("scale", "beneficiary", "doc_type", "metric", "unit") %in% names(OPT)))
-check("the two location lists live beside them",
-      all(c("subsector", "result_level") %in% names(OPT)))
-check("subsector still has its 7 values, 'cross cutting' included",
-      length(OPT$subsector) == 7 && "cross cutting" %in% OPT$subsector)
-check("result_level still has its 5 values", length(OPT$result_level) == 5)
-check("beneficiary still has its 24 values", length(OPT$beneficiary) == 24)
-# vocab_cache.R keys every recorded decision on the option list itself, so one
-# edited string silently invalidates every decision in vocab_decisions.csv and
-# costs a corpus of model calls. These pin the fingerprints that were live when
-# the lists moved out of the two harmonisers.
-check("the scale fingerprint is unchanged", vocab_fingerprint(OPT$scale) == "6-143903628")
-check("the beneficiary fingerprint is unchanged", vocab_fingerprint(OPT$beneficiary) == "24-115445661")
-check("the doc_type fingerprint is unchanged", vocab_fingerprint(OPT$doc_type) == "19-942938535")
-check("the metric fingerprint is unchanged", vocab_fingerprint(OPT$metric) == "27-87336763")
-check("the unit fingerprint is unchanged", vocab_fingerprint(OPT$unit) == "12-10592817")
-check("the subsector fingerprint is unchanged", vocab_fingerprint(OPT$subsector) == "7-809569049")
-check("the result_level fingerprint is unchanged", vocab_fingerprint(OPT$result_level) == "5-529304297")
+cat("the vocabularies come from the workbook (16 Nov 2026)\n")
+# Until November 2026 the lists were typed into vocab_lists.R and these tests
+# pinned their fingerprints. The lists are now read from the template's own
+# `lists` sheet, so what is tested is that the reading is faithful and that
+# nothing downstream is left holding an old string.
+wb_lists <- template_lists()
+# since 17 Nov 2026 the proposed result metrics are adopted: that list is the
+# template's own options plus the proposals, placed before 'other'
+check("every list on the workbook's lists sheet is in OPT; only the adopted list carries proposals",
+      all(vapply(names(wb_lists), function(n)
+        if (n %in% names(OPT_PROPOSED)) identical(setdiff(OPT[[n]], OPT_PROPOSED[[n]]), wb_lists[[n]]) &&
+                                        all(OPT_PROPOSED[[n]] %in% OPT[[n]]) &&
+                                        tail(OPT[[n]], 1) == tail(wb_lists[[n]], 1)
+        else identical(OPT[[n]], wb_lists[[n]]), logical(1))))
+check("the lists the 11 Nov template added are there",
+      all(c("project_status", "adaptation_framing", "GESI_groups", "GESI_approaches",
+            "budget_basis", "result_direction", "evidence_methodology",
+            "disaggregation", "text_type", "country_ISO3") %in% names(OPT)))
+check("the old short names are aliases of the same lists, not second copies",
+      identical(OPT$scale, OPT$project_scale) && identical(OPT$beneficiary, OPT$target_beneficiary) &&
+      identical(OPT$doc_type, OPT$document_type) && identical(OPT$metric, OPT$result_metric) &&
+      identical(OPT$subsector, OPT$subsector_type))
+check("result_unit is free text now, so there is no unit list to map onto", is.null(OPT$unit))
+check("subsector reads 'cross-cutting', as the workbook spells it",
+      "cross-cutting" %in% OPT$subsector && !"cross cutting" %in% OPT$subsector)
 
+cat("every option has a definition (01_Protocol/grey_lit_control_vocab.xlsx)\n")
+CODE_LISTS <- c("country_name", "country_ISO3", "currency")
+undefined <- unlist(lapply(setdiff(names(wb_lists), "result_unit_examples"), function(n) {
+  v <- VOCAB[VOCAB$list == n, ]
+  miss <- setdiff(wb_lists[[n]], v$option)                 # no row at all
+  if (!n %in% CODE_LISTS)                                  # a row, but nothing in it
+    miss <- union(miss, v$option[v$option %in% wb_lists[[n]] &
+                                 (!nzchar(v$definition) | v$source == "missing")])
+  if (length(miss)) paste0(n, "/", miss)
+}))
+if (length(undefined)) cat("        undefined:", paste(head(undefined, 8), collapse = ", "), "\n")
+check("no option of any list is without a definition", length(undefined) == 0)
+# options the vocab review proposes to ADD are outside the template by design
+orphans <- VOCAB[VOCAB$source != "vocab review" &
+                 !mapply(function(l, o) o %in% wb_lists[[l]], VOCAB$list, VOCAB$option), ]
+check("no definition is kept for an option the workbook no longer has", nrow(orphans) == 0)
+check("every definition names whose vocabulary it comes from",
+      all(VOCAB$source %in% c("Lucy template readme", "Lucy vocabulary", "Andreea taxonomy",
+                              "proposed", "confirmed", "vocab review", "ISO code list")))
+rv <- VOCAB[VOCAB$source == "vocab review", ]
+offered <- function(l) vapply(strsplit(vocab_defs(l), "; ", fixed = TRUE)[[1]],
+                              function(x) sub(":.*$", "", x), character(1))
+check("a proposed option is offered only in a list that was adopted (result_metric, 17 Nov 2026)",
+      nrow(rv) > 0 &&
+      !any(mapply(function(l, o) o %in% offered(l), rv$list[!rv$list %in% names(OPT_PROPOSED)], rv$option[!rv$list %in% names(OPT_PROPOSED)])) &&
+      "people trained" %in% OPT$result_metric && "people trained" %in% offered("result_metric"))
+check("synonyms reach the coding model with the definition",
+      grepl("also written: woreda", vocab_defs("location_type"), fixed = TRUE))
+vs <- openxlsx::getSheetNames(VOCAB_XLSX)
+check("the vocabulary workbook has one sheet per list, and one for the countries",
+      all(setdiff(names(wb_lists), c("country_name", "country_ISO3", "result_unit_examples")) %in% vs) &&
+      "countries" %in% vs && !any(c("country_name", "country_ISO3") %in% vs))
+ctry <- openxlsx::read.xlsx(VOCAB_XLSX, sheet = "countries")
+check("the countries sheet pairs each name with its ISO3 as the template does",
+      identical(ctry$country_name, wb_lists$country_name) && identical(ctry$ISO3, wb_lists$country_ISO3))
+check("the coding prompt gets a definition text for result_metric",
+      grepl("direct beneficiaries: ", DEFS$result_metric, fixed = TRUE) &&
+      grepl("total beneficiaries: ", DEFS$metric, fixed = TRUE))
+
+cat("a recorded decision is reused only while its choice is still an option\n")
+# subsector kept its length (7) when "cross cutting" became "cross-cutting",
+# and rows written before 16 Sep 2026 are matched on length alone.
+local({
+  tmp <- file.path(tempdir(), "vocab_cache_test")
+  dir.create(file.path(tmp, "catalogues"), recursive = TRUE, showWarnings = FALSE)
+  f <- file.path(tmp, "catalogues", "vocab_decisions.csv")
+  write.csv(data.frame(
+    field = "subsector type", options_fingerprint = "7-809569049",
+    key = c("policy support across sectors", "rice irrigation scheme", "nothing said"),
+    choice = c("cross cutting", "farming system-crop", "NOT STATED"),
+    rules_version = "", first_seen = "2026-09-10"), f, row.names = FALSE)
+  got <- vocab_cache_load(tmp, "subsector type", OPT$subsector)
+  check("a legacy choice that left the list ('cross cutting') is not handed back",
+        !"policy support across sectors" %in% names(got))
+  check("a legacy choice still on the list is kept",
+        identical(unname(got["rice irrigation scheme"]), "farming system-crop"))
+  check("NOT STATED is kept: it is an answer and never was an option",
+        identical(unname(got["nothing said"]), "NOT STATED"))
+  write.csv(data.frame(
+    field = "actor_match", options_fingerprint = vocab_fingerprint("registry"),
+    key = "world bank", choice = "GLO18", rules_version = "v3",
+    first_seen = "2026-09-10"), f, row.names = FALSE)
+  check("registry decisions are not filtered by this rule",
+        identical(unname(vocab_cache_load(tmp, "actor_match", "registry")["world bank"]), "GLO18"))
+  unlink(tmp, recursive = TRUE)
+})
+
+cat("project start, screening v2 (16 Nov 2026)\n")
+source(file.path(REPO, "R", "03_screen", "project_start_rules.R"))
+starts <- function(txt) { d <- find_dates(txt); sort(unique(d$year[d$kind == "start"])) }
+check("PARSACC: 'initial duration of four years (2014-2018)' is a 2014 start, so out",
+      identical(starts("PARSACC, with an initial duration of four years (2014-2018) has been extended by one year"), 2014L) &&
+      decide(2014L, integer(0))[1] == "before 2015")
+check("a sentence about ANOTHER project is not taken as this project's start (the DIMS line)",
+      !length(starts('Resilient Livelihoods in Mauritania-DIMS" which started in 2018 was strongly inspired by PARSACC')))
+check("approved 2013, effective 2015: the start is 2015, so in",
+      identical(starts("Bank Approval Date: 08-May-2013 Effectiveness Date: 16-Sep-2015"), 2015L) &&
+      decide(2015L, 2013L)[1] == "2015 or later")
+check("the World Bank table's two dates both count, whatever order the PDF gives them",
+      identical(starts("Approval Effectiveness MTR Review Original Closing Actual Closing\n31-May-2011 01-Dec-2009 13-Mar-2014 31-Dec-2016"),
+                c(2009L, 2011L)))
+check("a table straddling 2015 is left for a person, not ruled",
+      decide(starts("Approval Effectiveness MTR Review Original Closing Actual Closing\n30-Apr-2014 08-Jun-2015 03-Oct-2017 30-Apr-2019"),
+             integer(0))[1] == "check")
+check("AfDB 'Date of entry into force' is a start",
+      identical(starts("Date of entry into force: 22/11/2016 Restructuring (specify date & amount"), 2016L))
+check("a planned or original date is not a start",
+      !length(starts("Expected start date: February 2012")) && !length(starts("Original start date: February 2012")))
+check("beside a planned date, the actual one is kept",
+      identical(starts("Expected start date: February 2012 Actual start date: October 2012"), 2012L) &&
+      identical(starts("Expected start date: February 2014 Actual start date: October 2015"), 2015L))
+check("approval in 2015 or later rules a project in even when no start is printed",
+      decide(integer(0), 2016L)[1] == "2015 or later")
+check("an approval before 2015 alone decides nothing",
+      decide(integer(0), 2013L)[1] == "check")
+
+cat("results filter: valid results it used to reject (pilot v2 reference, 17 Nov 2026)\n")
+kept <- function(value, metric, unit, fam = "agency_evaluation", status = "achieved")
+  length(results_gate(list(R(value, metric, unit, status = status)), fam)) == 1L
+check("'emissions' is not 'missions' (Kenya ICR, GHG emissions per unit of product)",
+      kept("34", "Reduced net GHG emissions per unit of product produced for selected agricultural commodities", "%", "wb_icr"))
+check("extension staff are not a time extension (Kenya ICR, lead farmers trained by extension staff)",
+      kept("20582", "lead farmers were identified and trained by extension staff", "lead farmers", "wb_icr"))
+check("'financed' is not money (Kenya ICR, county sub-projects financed)",
+      kept("190", "At county level, the Project financed 190 sub-projects", "county sub-projects", "wb_icr"))
+check("'agriculteurs' does not contain the euro (French reports)",
+      !nzchar(result_reject_reason("450", "agriculteurs", "450 agriculteurs formes aux techniques de conservation")) &&
+      kept("450", "agriculteurs formes aux techniques de conservation", "agriculteurs", "afdb_pcr"))
+check("'AgriBusDev' does not contain USD (Namibia, farmers registered with the marketing agency)",
+      !nzchar(result_reject_reason("3500", "farmers", "3500 farmers registered with AMTA and AgriBusDev facilities")))
+check("'contracted' and 'reporting' are not admin counts",
+      kept("12", "local SMEs contracted for the establishment of demonstration sites", "enterprises") &&
+      kept("315", "markets are reporting and uploading market data", "markets"))
+check("a count of farmers stays a result when the sentence also mentions a payout",
+      !nzchar(result_reject_reason("168", "farmers", "168 farmers benefited from the crop insurance scheme; a claim of N$ 500 000 was paid")))
+check("an insurance compensation is not a resettlement compensation",
+      !nzchar(result_reject_reason("168", "farmers", "168 insured farmers received compensation after the drought")))
+check("a resettlement compensation is still rejected",
+      nzchar(result_reject_reason("120", "households", "120 households compensated for resettlement")))
+check("money is still money: a grant amount and a euro figure",
+      nzchar(result_reject_reason("2500000", "EUR", "grant amount disbursed")) &&
+      !kept("2500000", "amount disbursed", "USD") && !kept("300000", "co-financing mobilised", "EUR"))
+check("earnings of a group are income, not budget",
+      !nzchar(result_reject_reason("3200", "N$", "the community earned N$ 3,200 from a supply contract")))
+check("a share of cropped area is not a place count (Morocco, high value-added crops)",
+      !nzchar(result_reject_reason("64.5", "% of cropped area under high value-added crops", "Share of areas occupied by high value-added crops")))
+check("watershed management plans count plans, not places (Comoros)",
+      !nzchar(result_reject_reason("15", "participatory watershed management plans", "15 participatory watershed management plans")))
+check("a bare count of pilot villages is still coverage",
+      nzchar(result_reject_reason("20", "villages", "20 pilot villages were selected")))
+
+check("'against' does not contain 'gain': cash distributed in ouguiya is still money (Charity CP01)",
+      nzchar(result_reject_reason("17648383", "MRU", "Fight against sand dunes - Cash distributed (MRU) 17 648 383")))
+check("a budget allocation with the generic unit 'Number' is still money (Charity CP08)",
+      !kept("997052499", "Changes in the budget allocations to climate smart programs in national budgets", "Number", "wb_icr"))
+check("safeguard reporting is an admin count",
+      !kept("1", "Environment and Social Safeguard Reporting plus gender mainstreaming reporting", "nbr", "afdb_pcr"))
+
+# test run 3, 17 Nov 2026: the project's own paperwork and publicity are not results
+check("posters and banners are the project's own deliverable (Comoros TE)",
+      text_is_own_deliverable("Posters and banners produced"))
+check("the project's final report is its own deliverable (Comoros TE)",
+      text_is_own_deliverable("Project final report produced"))
+check("press coverage is not a result (Comoros TE)",
+      text_is_own_deliverable("Coverage in The New York Times"))
+check("a study tour is not a result (Gambia PCR)",
+      text_is_own_deliverable("Organization of an international study tour to a PPCR member country for experience sharing."))
+check("an institution created stays a result (Gambia PCR)",
+      !text_is_own_deliverable("Establishment of the Climate Change Secretariat which was not formally in existence before the project."))
+check("guidelines adopted stay a result (Malawi ICR)",
+      !text_is_own_deliverable("Safer school construction guidelines were developed and adopted by the Ministry of Education"))
+check("a facility that is not working stays a result (Namibia)",
+      !text_is_own_deliverable("Pilot drip irrigation system at MADI was damaged by fire and not re-established by end of project."))
+check("watershed committees established stay a result (Comoros TE)",
+      !text_is_own_deliverable("Establishment of related watershed committees"))
+
+# 17 Nov 2026: a value must be printed in its own quote
+check("400868 is not printed where the document says 40,868 (Malawi ICR)",
+      !value_in_quote("400868", "The total enrollment increased from 37,156 in 2016 to 40,868 (20,438 boys and 20,430 girls) in 2019"))
+check("40868 is printed as 40,868", value_in_quote("40868", "increased from 37,156 in 2016 to 40,868 in 2019"))
+check("a computed difference is not printed (four hours to one hour is not 3)",
+      !value_in_quote("3", "a reduction in the traveling time (from four hours to one hour)"))
+check("a number written as a word is printed", value_in_quote("1", "a reduction in the traveling time (from four hours to one hour)"))
+check("30 ha is not printed in a quote that says 60 ha (Morocco)",
+      !value_in_quote("30", "Sowing corn, beans, alfalfa, cumin, henna and wheat on 60 ha, water price: 1.5 dh / ton"))
+check("a space as thousands separator (16 699 ml)", value_in_quote("16699", "Construction of 46 seguias over a length of 16 699 ml;"))
+check("the count beside it is printed too", value_in_quote("46", "Construction of 46 seguias over a length of 16 699 ml;"))
+check("a table row: cells are separate numbers", value_in_quote("72", "Number of initiatives of sensitization - 36 72 50"))
+check("decimals of a results framework (11,480.00)", value_in_quote("11480", "Grants approved Number 0.00 6,177.00 11,480.00"))
+check("4.7 million is 4700000", value_in_quote("4700000", "about US$4.7 million was disbursed"))
+check("a percentage with decimals", value_in_quote("52.4", "Female beneficiaries Percentage 0.00 50.00 52.40"))
+check("AfDB three-decimal thousands (1.250 is 1250)", value_in_quote("1250", "Farmers trained 1.250"))
+check("an empty quote does not carry a value", !value_in_quote("12", ""))
 cat(sprintf("\n%d cases, %d failed\n", n, fails))
 if (fails > 0L) quit(status = 1L)

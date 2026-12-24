@@ -5,8 +5,9 @@
 #   overview                 one row per source: files on disk, screened, in
 #                            scope, out, unsure, unscreened, duplicates moved
 #                            out, in Zotero
-#   scenario_strict_agri     the screening rule as it stands: agriculture and
-#                            food systems must be the project's primary subject.
+#   scenario_strict_agri     the screening rule as it stands (screening v2,
+#                            16 Nov 2026): agriculture and food systems, or a
+#                            linked sector, and a project started 2015 or later.
 #                            Counts by source, family and year.
 #   scenario_linked_sectors  what the corpus would be if documents put out on
 #                            a linked sector (water, forestry and conservation,
@@ -31,7 +32,7 @@ full <- grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE)
 REPO <- normalizePath(file.path(dirname(sub("^--file=", "", full[1])), "..", ".."), mustWork = TRUE)
 source(file.path(REPO, "R", "00_shared", "paths.R"))
 OUT_XLSX <- file.path(DOCS_ROOT, "Corpus_Inventory.xlsx")
-YEAR_MIN <- 2015; YEAR_MAX <- 2025
+YEAR_MIN <- 2015; YEAR_MAX <- Inf   # open at the top since screening v2, 16 Nov 2026
 
 ## ---- what counts as a linked sector (edit here) ------------------------------
 # Order matters: the first pattern that matches the screener's reason wins.
@@ -64,9 +65,17 @@ GROUP_LABEL <- c(social_protection = "Social protection and safety nets",
   private_sector = "Private sector, finance, trade and small enterprises",
   mining_industry = "Mining, industry and tourism", land = "Land administration and tenure",
   unnamed = "Sector not named clearly in the reason")
-# the groups that count as linked to agriculture and food systems in the
-# second scenario. Change this line to test another boundary.
-LINKED_GROUPS <- c("water", "forestry_conservation", "coastal", "social_protection", "land")
+# The groups linked to agriculture and food systems. Since 16 Nov 2026
+# (screening v2.1, Lolita) these are the linked sectors the rule ACCEPTS when
+# every other criterion holds: water resources, forestry and biodiversity,
+# coastal zones, energy, finance. The scenario sheet now shows the documents
+# the original screener excluded on these sectors and the review did not
+# re-read, i.e. what applying the rule to them would bring in.
+# Added the same day: disaster risk management, hydromet and early warning.
+# National adaptation planning has no group of its own in the screener's
+# reasons, so it is decided document by document in the overrides file.
+LINKED_GROUPS <- c("water", "forestry_conservation", "coastal", "energy", "private_sector",
+                   "disaster_risk")
 PROGRESS_FAMILIES <- c("wb_isr", "gef_pir", "af_ppr", "gef_indicator_sheet")
 
 sector_group <- function(reason) {
@@ -124,7 +133,10 @@ files$language <- pick("language"); files$countries <- pick("countries")
 files$covers_several_projects <- pick("covers_several_projects")
 files$adaptation_or_mitigation <- pick("adaptation_or_mitigation")
 files$climate_risk_quote <- pick("climate_risk_quote")
-cen_p <- file.path(SCREEN_DIR, "inputs", "decisions", "family_census.csv")
+# screening v2 (16 Nov 2026): the project must have started in 2015 or later
+files$project_start_year <- if ("project_start_year" %in% names(sc)) pick("project_start_year") else ""
+files$start_basis <- if ("start_basis" %in% names(sc)) pick("start_basis") else ""
+cen_p <- file.path(SCREEN_PIPE, "decisions", "family_census.csv")
 if (file.exists(cen_p)) {
   cen <- read.csv(cen_p, stringsAsFactors = FALSE, colClasses = "character", encoding = "UTF-8"); cen[is.na(cen)] <- ""
   mc <- match(key_f, paste(tolower(cen$source), tolower(cen$filename)))
@@ -147,13 +159,16 @@ type_ok <- !(files$family %in% PROGRESS_FAMILIES) &
            !grepl("proposal|appraisal|progress report|performance report|implementation status|funding proposal|project document|not an evaluation", files$reason, ignore.case = TRUE)
 geo_ok <- !grepl("not (in|located in|an? )africa|outside africa|non-african|not african|no african", files$reason, ignore.case = TRUE)
 multi_ok <- files$covers_several_projects != "yes"
+sy <- suppressWarnings(as.integer(files$project_start_year))
+start_ok <- is.na(sy) | sy >= 2015
 linked <- files$verdict == "out of scope" & files$sector_group %in% LINKED_GROUPS
-why_not <- ifelse(!year_ok, sprintf("dated %s, outside %d to %d", ifelse(files$year == "", "no year", files$year), YEAR_MIN, YEAR_MAX),
+why_not <- ifelse(!year_ok, sprintf("dated %s, before %d", ifelse(files$year == "", "no year", files$year), YEAR_MIN),
+           ifelse(!start_ok, sprintf("project started %s, before 2015", files$project_start_year),
            ifelse(!type_ok, "source type (proposal or progress document)",
            ifelse(!geo_ok, "geography",
            ifelse(!adapt_ok, "the project is mitigation or neither",
            ifelse(!risk_ok, "no climate risk quoted",
-           ifelse(!multi_ok, "covers several projects", ""))))))
+           ifelse(!multi_ok, "covers several projects", "")))))))
 files$strict_agri <- ifelse(files$verdict == "in scope", "in scope", ifelse(files$verdict == "unsure", "unsure", ""))
 files$linked_sectors <- ifelse(files$verdict %in% c("in scope", "unsure"), files$strict_agri,
                         ifelse(linked & why_not == "", "in scope (linked sector)",
@@ -225,13 +240,13 @@ fam_tab <- function(d) { t <- table(factor(d$family[d$verdict == "in scope"])); 
   fams <- sort(unique(c(names(t), names(u)))); if (!length(fams)) return(data.frame(family = character(0), in_scope = integer(0), unsure = integer(0)))
   add_total(data.frame(family = fams, in_scope = as.integer(t[fams]), unsure = as.integer(u[fams]), stringsAsFactors = FALSE)) }
 s1_fam <- fam_tab(docs); s1_fam[is.na(s1_fam)] <- 0
-yrs <- as.character(YEAR_MIN:YEAR_MAX)
+yrs <- as.character(YEAR_MIN:max(YEAR_MIN, suppressWarnings(max(as.integer(docs$year), na.rm = TRUE))))
 s1_year <- add_total(data.frame(year = yrs, in_scope = as.integer(table(factor(docs$year[docs$verdict == "in scope"], levels = yrs))),
                                 unsure = as.integer(table(factor(docs$year[docs$verdict == "unsure"], levels = yrs))), stringsAsFactors = FALSE))
 s1_notes <- data.frame(note = c(
   "Scenario 1, strict agriculture: the screening rule as it stands.",
   "A document is in scope when agriculture and food systems are the project's primary subject (crops, livestock, fisheries, agroforestry, food security, rural livelihoods built on farming),",
-  "the document is an evaluation type document dated 2015 to 2025, the project is in Africa, and the project acts on a climate risk it names.",
+  "the document is an evaluation type document dated 2015 or later, the project STARTED in 2015 or later (screening v2, 16 Nov 2026), the project is in Africa, and it acts on a climate risk it names.",
   "A project in another sector is out even if farmers benefit. Unsure documents wait for a person; the last column shows the ceiling if every unsure document were accepted."))
 
 # scenario 2: agriculture plus linked sectors
@@ -257,9 +272,9 @@ s2_still$sector_group <- GROUP_LABEL[s2_still$sector_group]; names(s2_still)[7] 
 s2_notes <- data.frame(note = c(
   "Scenario 2, agriculture plus linked sectors: documents the screener put out of scope on the sector criterion come in when the sector is one of the linked groups below",
   sprintf("(%s)", paste(GROUP_LABEL[LINKED_GROUPS], collapse = "; ")),
-  "and the document passes every other criterion: dated 2015 to 2025, an evaluation type document, a project in Africa, adaptation (not mitigation), a climate risk quoted, one project.",
+  "and the document passes every other criterion: dated 2015 or later, the project started in 2015 or later, an evaluation type document, a project in Africa, adaptation (not mitigation), a climate risk quoted, one project.",
   "The sector group is read from the screener's reason. A reason that says sector without naming one cannot be placed and is not counted.",
-  "To move the boundary, change LINKED_GROUPS in R/04_catalogue/corpus_inventory.R and rerun. To accept these documents for real, add them to 04_Screening/inputs/decisions/scope_screen_overrides.csv and rerun screen_rules.R."))
+  "To move the boundary, change LINKED_GROUPS in R/04_catalogue/corpus_inventory.R and rerun. To accept these documents for real, add them to 07_Pipeline/catalogues/screening/decisions/scope_screen_overrides.csv and rerun screen_rules.R."))
 
 folders <- do.call(rbind, lapply(split(files, paste(files$source, files$folder)), function(g) data.frame(
   source = g$source[1], folder = g$folder[1], kind_of_file = g$kind_of_file[1], n_files = nrow(g), n_pdf = sum(g$ext == "pdf"),
@@ -268,7 +283,7 @@ folders <- do.call(rbind, lapply(split(files, paste(files$source, files$folder))
 folders <- folders[order(folders$source, folders$folder), ]
 files_out <- files[order(files$source, files$folder, files$filename),
   c("source", "kind_of_file", "folder", "filename", "ext", "size_mb", "screened", "verdict", "verdict_model", "rule_applied", "family", "kind",
-    "doc_type", "year", "language", "countries", "project_ids", "sector_group", "strict_agri", "linked_sectors", "reason", "in_zotero")]
+    "doc_type", "year", "project_start_year", "start_basis", "language", "countries", "project_ids", "sector_group", "strict_agri", "linked_sectors", "reason", "in_zotero")]
 files_out$sector_group <- ifelse(files_out$sector_group == "", "", GROUP_LABEL[files_out$sector_group])
 files_out$reason <- short(files_out$reason, 300)
 
@@ -291,13 +306,13 @@ r <- put("scenario_linked_sectors", s2_fam, r, "Documents that would come in, by
 r <- put("scenario_linked_sectors", s2_added, r, "Documents that would come in (linked sector, every other criterion passed)", filter = TRUE)
 put("scenario_linked_sectors", s2_still, r, "Out on a linked sector but failing another criterion (would stay out)", filter = TRUE)
 addWorksheet(wb, "folders"); put("folders", folders, 1, NULL, c(10, 40, 20, 8, 8, 9, 9, 12, 8, 9, 12), filter = TRUE); freezePane(wb, "folders", firstRow = TRUE)
-addWorksheet(wb, "files"); put("files", files_out, 1, NULL, c(10, 18, 30, 55, 5, 8, 9, 13, 13, 30, 20, 12, 26, 6, 8, 20, 18, 30, 12, 26, 60, 9), filter = TRUE); freezePane(wb, "files", firstRow = TRUE)
+addWorksheet(wb, "files"); put("files", files_out, 1, NULL, c(10, 18, 30, 55, 5, 8, 9, 13, 13, 30, 20, 12, 26, 6, 9, 30, 8, 20, 18, 30, 12, 26, 60, 9), filter = TRUE); freezePane(wb, "files", firstRow = TRUE)
 addWorksheet(wb, "about")
 info <- data.frame(what = c("generated", "generated by", "screening file", "census file", "zotero library", "zotero status", "linked sector groups", "year window"),
   value = c(format(Sys.time(), "%Y-%m-%d %H:%M"), "07_Pipeline/R/04_catalogue/corpus_inventory.R (rerun any time)",
-            sprintf("04_Screening/scope_screen.csv, %d judgements", nrow(sc)), "04_Screening/inputs/decisions/family_census.csv", zlib,
+            sprintf("04_Screening/scope_screen.csv, %d judgements", nrow(sc)), "07_Pipeline/catalogues/screening/decisions/family_census.csv", zlib,
             if (is.null(zotero_files)) paste("unavailable:", zotero_note) else sprintf("%d attachments read; in_zotero matches on exact file name", length(zotero_files)),
-            paste(GROUP_LABEL[LINKED_GROUPS], collapse = "; "), sprintf("%d to %d", YEAR_MIN, YEAR_MAX)), stringsAsFactors = FALSE)
+            paste(GROUP_LABEL[LINKED_GROUPS], collapse = "; "), sprintf("documents dated %d or later; projects started %d or later (screening v2, 16 Nov 2026)", YEAR_MIN, YEAR_MIN)), stringsAsFactors = FALSE)
 put("about", info, 1, NULL, c(22, 110))
 saveWorkbook(wb, OUT_XLSX, overwrite = TRUE)
 # openxlsx leaves relationship entries that point at drawing parts it never

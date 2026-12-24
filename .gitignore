@@ -25,3 +25,6 @@ desktop.ini
 # Keep placeholder files so empty folders are tracked
 !docs/.gitkeep
 !tests/.gitkeep
+
+# Screening snapshots (large, local backups only)
+catalogues/screening/working/

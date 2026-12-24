@@ -45,8 +45,8 @@ opt <- function(k, d = NULL) {
 }
 ONLY  <- opt("source")
 LIMIT <- suppressWarnings(as.integer(opt("limit", NA)))
-OUT   <- file.path(SCREEN_DIR, "inputs", "reports", "evidence_scan.csv")
-CAND  <- file.path(SCREEN_DIR, "inputs", "decisions", "adjudication_candidates.csv")
+OUT   <- file.path(SCREEN_REPORTS, "evidence_scan.csv")
+CAND  <- file.path(SCREEN_PIPE, "decisions", "adjudication_candidates.csv")
 
 SCREEN <- file.path(SCREEN_DIR, "scope_screen.csv")
 sc <- read.csv(SCREEN, stringsAsFactors = FALSE, colClasses = "character")

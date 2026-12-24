@@ -26,8 +26,8 @@ REPO <- normalizePath(file.path(dirname(sub("^--file=", "", full[1])), "..", "..
 source(file.path(REPO, "R", "00_shared", "paths.R"))
 DRY <- "--dry" %in% commandArgs(trailingOnly = TRUE)
 
-ADJ <- file.path(SCREEN_DIR, "inputs", "decisions", "scope_reverify_adjudication.csv")
-OVR <- file.path(SCREEN_DIR, "inputs", "decisions", "scope_screen_overrides.csv")
+ADJ <- file.path(SCREEN_PIPE, "decisions", "scope_reverify_adjudication.csv")
+OVR <- file.path(SCREEN_PIPE, "decisions", "scope_screen_overrides.csv")
 SC  <- file.path(SCREEN_DIR, "scope_screen.csv")
 stopifnot(file.exists(ADJ), file.exists(OVR))
 

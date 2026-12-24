@@ -125,21 +125,39 @@ evidence:
   and whether the project is adaptation, mitigation or neither;
 - the document family, confirmed or corrected against the census rule.
 
-The five criteria, applied in this order:
+The six criteria (screening v2, 16 November 2026), applied in this order:
 
 | Criterion | In scope when |
 |---|---|
 | Source type | The document evaluates what was done: a completion report, a terminal or mid term evaluation, a performance evaluation. Proposals, appraisals and progress reports are out. |
-| Timeframe | The document is dated 2015 to 2025. |
+| Project start | The project started in 2015 or later. The start is the date the project became effective, entered into force or began implementation, as the document or the funder's catalogue states it. An approval year counts only to rule a project in: a project approved in 2015 or later cannot have started earlier, while one approved in 2014 may have started in 2015. |
+| Publication year | The document is dated 2015 or later. There is no upper limit, so a 2026 evaluation of an eligible project is in. |
 | Scope | The project is in Africa. Regional and multi country projects count if African countries are among them. |
-| Sector | Agriculture and food systems are the project's primary subject: crops, livestock, fisheries, agroforestry, food security, rural livelihoods built on farming. A project in another sector is out even if farmers benefit. |
+| Sector | Agriculture and food systems are the project's primary subject: crops, livestock, fisheries, agroforestry, food security, rural livelihoods built on farming. Since 16 November 2026 seven linked sectors also count: water resources (including water supply), forestry and biodiversity, coastal zones, energy, finance, disaster risk management with hydromet and early warning, and national adaptation planning and multisector climate programmes. A linked-sector project must meet every other criterion, in particular the climate-risk test. Other sectors (urban, roads, health, education, social protection, displacement, land administration, budget support) are out even if farmers benefit. |
 | Intervention | The project acts on a climate risk it names. Irrigation, value chains or productivity alone are not adaptation. A climate risk must be quoted. Mitigation only projects and emergency relief after a disaster are out. |
+
+Criteria 2 (project start), 4, 5 and 6 belong to the project and are judged
+once for all its documents; criteria 1 and 3 are judged per document.
+
+The project start is established without a model where possible.
+`R/03_screen/find_project_start.R` reads the World Bank project catalogue and
+the labelled date lines in a document's opening pages ("Effectiveness Date",
+"Date of entry into force", "Date de mise en vigueur", an implementation
+period), and the rules in `R/03_screen/project_start_rules.R` ignore planned
+dates and sentences about other projects. Where the code cannot settle a
+project, a reader settles it from the document. Each start year is kept in
+`07_Pipeline/catalogues/screening/decisions/project_start_years.csv` with its evidence and
+page; a person corrects a year there, not in the overrides file.
 
 A second pass in code checks the model's answer:
 
-- the year window is applied from the model's stored verdict, so a change
-  of window is a change of two numbers and a rerun, with no document read
-  again;
+- the publication year is applied from the model's stored verdict, so a
+  change of window is a change of two numbers and a rerun, with no document
+  read again;
+- a project that started before 2015 goes out, and one whose start cannot
+  be established becomes unsure. This rule runs after the overrides,
+  because every override recorded before November 2026 was decided without
+  it;
 - in scope with no climate risk quoted becomes unsure;
 - a project the model itself calls mitigation goes out;
 - a programme evaluation covering several projects becomes unsure, because
@@ -156,6 +174,19 @@ the next run of the rules and of the Zotero sync carries it through.
 Every decision is kept beside the model's original verdict. Every screened
 document sits in a Zotero collection that shows its verdict. A new
 criterion means a rerun of the rules and the sync. Nothing is lost.
+
+The first application of the v2 criteria, on 16 November 2026, re-read the
+358 projects (441 documents) that were in scope, unsure, or out only for
+being dated 2026. Each project was judged on all six criteria with a quote
+and a page, and every change of verdict on sector, intervention, scope or
+start was put to a second reader instructed to refute it (115 calls: 107
+upheld, 1 overturned, 7 left unclear for a person). Linked sectors were then
+accepted (16 projects back in, 8 unsure; then disaster risk management,
+hydromet and national adaptation planning, 14 more), and every exclusion on project start
+was checked a second time against an independent source or a focused
+re-reading (all 175 upheld). The result: 225 documents in scope, 56 unsure,
+1,366 out. The ledger before the review is
+kept in `07_Pipeline/catalogues/screening/working/snapshots/2026-11-16_before_screening_v2/`.
 
 ### 3.5 Adding a source
 

@@ -12,7 +12,7 @@ det_subsector <- function(txt) {
   # farming system: a water pan serves drinking, livestock and gardens at once
   # (KACCAL Kenya, DRSLP Ethiopia) - 29 Sep 2026. Irrigation stays with crops.
   if (grepl("water pan|water point|borehole|water scheme|water suppl|water harvest|dam\\b|reservoir|water kiosk|hand ?pump|piped water|water network|water availability", t) &&
-      !grepl("irrigat", t)) return("cross cutting")
+      !grepl("irrigat", t)) return("cross-cutting")
   fish <- grepl("fish|aquacult", t)   # "coastal" risk management is not fisheries (CP07)
   live <- grepl("livestock|pastoral|herd|cattle|goat|sheep|poultry|dairy|fodder", t)
   crop <- grepl("crop|maize|rice|seed|cocoa|coffee|cassava|wheat|sorghum|horticult|vegetable|cereal|yield|palm oil|soy", t)
@@ -33,12 +33,13 @@ det_target <- function(txt) {
     "farmer association" = "farmer associations?\\b", "farmer group" = "farmer groups?\\b",
     "producer organization" = "producer organi", "cooperative" = "cooperativ",
     "women's group/organization" = "women'?s group|women'?s organi",
-    "women (female-headed households)" = "female-?headed|\\bwomen\\b",
+    "female-headed households" = "female-?headed|women.headed|headed by women",
+    "women" = "\\bwomen\\b|\\bfemmes\\b",
     "youth" = "\\byouth\\b|young people", "household" = "households?\\b",
     "community" = "communit", "indigenous peoples" = "indigenous",
     "agribusiness" = "agribusiness|agri-?enterprise", "farm laborer" = "farm labou?rer",
     "children" = "\\bchildren\\b", "elderly" = "elderly", "migrant" = "migrant",
-    "people with disabilities/ disability" = "disabilit",
+    "people with disabilities" = "disabilit",
     "vulnerable population" = "vulnerable",
     "producer" = "\\bproducers?\\b",
     # the template's overarching group: a count of people at large, with no
@@ -53,8 +54,10 @@ det_target <- function(txt) {
   # "200 farmers comprising 100 women and 50 youths", "202,658 farmers of
   # which 113,660 female" -> the farmers (29 Sep 2026)
   share <- grepl("of which|of whom|including|includ|compris|\\bwomen and\\b|\\band women\\b|% ?(women|female)|(women|female)[^.]{0,25}(youth|young)|[0-9][0-9,.]* ?(women|female|youth)", t)
-  sub_groups <- c("women (female-headed households)", "youth", "children", "elderly")
+  sub_groups <- c("women", "youth", "children", "elderly")
   if (share && any(hit %in% sub_groups) && any(!hit %in% sub_groups)) hit <- hit[!hit %in% sub_groups]
+  # "households headed by women" is the household type, not women as individuals
+  if ("female-headed households" %in% hit) hit <- setdiff(hit, "women")
   if ("farmer group" %in% hit && "smallholder farmer" %in% hit) hit <- setdiff(hit, "smallholder farmer")
   if ("household" %in% hit && "smallholder farmer" %in% hit && grepl("farm(ing)? households?|households? of farmers", t)) hit <- setdiff(hit, "smallholder farmer")
   if (length(hit) == 1) hit else ""   # several hits -> LLM picks overarching
